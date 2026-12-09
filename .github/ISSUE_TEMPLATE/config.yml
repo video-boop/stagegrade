@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Bench test procedures
+    url: https://github.com/video-boop/stagegrade/blob/main/docs/TEST_PLAN.md
+    about: Step by step hardware tests you can run and report.
+  - name: Hardware status table
+    url: https://github.com/video-boop/stagegrade/blob/main/docs/HARDWARE.md
+    about: Which LUT boxes are supported and what each one still needs.
