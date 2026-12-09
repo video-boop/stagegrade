@@ -1,0 +1,46 @@
+# Example stagegrade show: three cameras, four looks, five scenes.
+# Try it with no hardware:   stagegrade run examples/show.yaml
+# Bake a scene to files:     stagegrade render examples/show.yaml praise-warm --out out
+version: 1
+lut_size: 33
+
+cameras:
+  - id: cam1
+    name: Wide
+    color_space: "S-Log3 S-Gamut3.Cine"
+    box_range: legal            # settle with bench test HB-04
+    device: {driver: folder, path: out/cam1, name: cam1}
+  - id: cam2
+    name: Tight
+    color_space: "S-Log3 S-Gamut3.Cine"
+    box_range: legal
+    device: {driver: folder, path: out/cam2, name: cam2}
+  - id: cam3
+    name: Handheld
+    color_space: "CanonLog3 CinemaGamut D55"
+    box_range: legal
+    device: {driver: sim}       # simulated box, nothing written
+
+looks:
+  neutral: {}
+  warm:
+    cdl: {slope: [1.06, 1.0, 0.93], sat: 1.08}
+  intimate:
+    cdl: {slope: [1.03, 0.99, 0.95], offset: [0.0, 0.0, 0.0], power: [1.04, 1.04, 1.04], sat: 0.9}
+  cool:
+    cdl: {slope: [0.95, 1.0, 1.06], sat: 0.95}
+  # A look built in DaVinci Resolve (camera log in, Rec.709 out):
+  # film: {lut_file: luts/film.cube}
+
+scenes:
+  walk-in:
+    "*": {look: neutral}
+  praise-warm:
+    "*": {look: warm}
+    cam3: {look: warm, trim: {exposure: 0.2}}
+  praise-intimate:
+    "*": {look: intimate, trim: {contrast: 1.05}}
+  sermon-neutral:
+    "*": {look: neutral, trim: {saturation: 0.95}}
+  prayer:
+    "*": {look: cool, trim: {exposure: -0.2, saturation: 0.85}}
