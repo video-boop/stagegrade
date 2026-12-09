@@ -1,0 +1,61 @@
+name: Hardware report
+description: Results from a bench test on a real LUT box
+title: "[hardware] <box model>: <test id>"
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Procedures are in docs/TEST_PLAN.md. A result of "it did not work" is still useful.
+        Before attaching a network capture, check it for anything private.
+  - type: input
+    id: box
+    attributes:
+      label: Box model
+      placeholder: Blackmagic Teranex Mini SDI to HDMI 12G
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and vendor utility version
+      placeholder: Teranex Setup 7.x, firmware shown in the utility
+    validations:
+      required: true
+  - type: dropdown
+    id: test
+    attributes:
+      label: Bench test
+      multiple: true
+      options:
+        - HB-01 Text control port probe
+        - HB-02 Ethernet protocol capture
+        - HB-03 USB protocol capture
+        - HB-04 Legal or full range
+        - HB-05 Upload time and picture disturbance
+        - HB-06 Slot switch
+        - HB-07 Delay through the box
+        - HB-08 Interpolation check
+        - HB-09 Soak and flash wear
+        - HB-10 Power cycle
+        - HB-11 Control loss
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Video format and camera
+      placeholder: 1080p59.94, Sony FX6 in S-Log3
+  - type: input
+    id: os
+    attributes:
+      label: Computer OS
+      placeholder: Windows 11, macOS 15
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: Readings, timings, command output. Attach captures, recordings and photos.
+    validations:
+      required: true
