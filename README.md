@@ -148,7 +148,7 @@ You do not need to write code to help.
 
 ## License and trademarks
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+GNU AGPL-3.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 stagegrade is an independent project. It is not affiliated with, endorsed by or
 supported by Blackmagic Design, AJA Video Systems, Flanders Scientific, Pomfort, Sony,
