@@ -64,5 +64,5 @@ are fine.
 
 ## License
 
-By contributing you agree that your contribution is licensed under the Apache License
-2.0, the same license as the project.
+By contributing you agree that your contribution is licensed under the GNU AGPL-3.0,
+the same license as the project.
