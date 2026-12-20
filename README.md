@@ -73,6 +73,7 @@ flowchart LR
 | Teranex Mini driver | Probe only. Needs a protocol capture |
 | Micro Converter (USB), 2110 IP converter, AJA ColorBox, FSI BoxIO drivers | Not started |
 | Operator preview through a capture card | Designed, not built |
+| Virtual web preview with simulated cameras | Working, in `preview/` |
 | Web UI, MIDI panels | Not started |
 
 ## Quick start
@@ -90,6 +91,10 @@ git clone https://github.com/video-boop/stagegrade.git && cd stagegrade
 stagegrade check examples/show.yaml
 stagegrade render examples/show.yaml praise-warm --out out    # one .cube per camera
 stagegrade run examples/show.yaml                             # engine + OSC on udp 9000
+
+# Browser preview with simulated cameras, no hardware:
+python scripts/build_preview_assets.py
+python -m http.server 8765 --directory preview
 ```
 
 With `stagegrade run` going, send OSC from Companion or any OSC tool:
