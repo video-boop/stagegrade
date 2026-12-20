@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StageGrade · Virtual preview</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23191b1d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffa26d'/%3E%3C/svg%3E">
+  <meta name="description" content="Interactive StageGrade look engine preview with simulated camera feeds. No hardware required.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark">STAGE<span>GRADE</span></span>
+      <span class="micro">Virtual preview · no hardware</span>
+    </div>
+    <div class="top-meta">
+      <span class="pill live">SIM LIVE</span>
+      <span class="mono" id="timecode">00:00:00:00</span>
+      <span class="micro" id="status-line">Starting…</span>
+    </div>
+  </header>
+
+  <main class="desk">
+    <section class="monitors">
+      <div class="pgm-row">
+        <article class="monitor pgm">
+          <header><span class="tag pgm">PROGRAM</span><span id="pgm-name">Wide</span></header>
+          <canvas id="view-program"></canvas>
+        </article>
+        <article class="monitor selected">
+          <header><span class="tag">SELECTED</span><span id="cam-title">Wide</span></header>
+          <canvas id="view-selected"></canvas>
+        </article>
+      </div>
+      <div class="cam-row">
+        <button class="monitor cam" data-cam="cam1" type="button">
+          <header><span class="tag">CAM 1</span> Wide · S-Log3</header>
+          <canvas id="view-cam1"></canvas>
+        </button>
+        <button class="monitor cam" data-cam="cam2" type="button">
+          <header><span class="tag">CAM 2</span> Tight · S-Log3</header>
+          <canvas id="view-cam2"></canvas>
+        </button>
+        <button class="monitor cam" data-cam="cam3" type="button">
+          <header><span class="tag">CAM 3</span> Handheld · Canon Log 3</header>
+          <canvas id="view-cam3"></canvas>
+        </button>
+      </div>
+      <div class="scopes">
+        <figure>
+          <figcaption>Waveform</figcaption>
+          <canvas id="waveform" width="360" height="120"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Vectorscope</figcaption>
+          <canvas id="vectorscope" width="160" height="120"></canvas>
+        </figure>
+        <div class="hud">
+          <div><span>Scene</span><strong id="hud-scene">walk-in</strong></div>
+          <div><span>Standby</span><strong id="hud-standby">—</strong></div>
+          <div><span>Bake</span><strong id="hud-bake">—</strong></div>
+          <div><span>Uploads</span><strong id="hud-uploads">0</strong></div>
+          <div><span>Active slot</span><strong id="hud-slot">LUT 1</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <section>
+        <h2>Scenes</h2>
+        <div class="scene-grid">
+          <button type="button" data-scene="walk-in">Walk-in</button>
+          <button type="button" data-scene="praise-warm">Praise warm</button>
+          <button type="button" data-scene="praise-intimate">Intimate</button>
+          <button type="button" data-scene="sermon-neutral">Sermon</button>
+          <button type="button" data-scene="prayer">Prayer</button>
+        </div>
+        <div class="row">
+          <select id="standby-select">
+            <option value="walk-in">walk-in</option>
+            <option value="praise-warm">praise-warm</option>
+            <option value="praise-intimate">praise-intimate</option>
+            <option value="sermon-neutral">sermon-neutral</option>
+            <option value="prayer">prayer</option>
+          </select>
+          <button type="button" id="preload">Preload</button>
+          <button type="button" class="copper" id="go">Go</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Look</h2>
+        <div class="row">
+          <select id="look-select">
+            <option value="neutral">neutral</option>
+            <option value="warm">warm</option>
+            <option value="intimate">intimate</option>
+            <option value="cool">cool</option>
+            <option value="film">film LUT</option>
+          </select>
+          <button type="button" id="load-film">Load film LUT</button>
+        </div>
+        <label class="file">Drop or choose a .cube
+          <input id="lut-file" type="file" accept=".cube">
+        </label>
+        <p class="micro" id="lut-name">No file LUT on this look</p>
+      </section>
+
+      <section>
+        <h2>Live trim</h2>
+        <label>Exposure <span id="exposure-val">0.00</span><input id="exposure" type="range" min="-3" max="3" step="0.01" value="0"></label>
+        <label>Contrast <span id="contrast-val">1.00</span><input id="contrast" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+        <label>Saturation <span id="saturation-val">1.00</span><input id="saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
+        <label>Temp <span id="temp-val">0.00</span><input id="temp" type="range" min="-1" max="1" step="0.01" value="0"></label>
+        <label>Tint <span id="tint-val">0.00</span><input id="tint" type="range" min="-1" max="1" step="0.01" value="0"></label>
+        <button type="button" id="reset-trim">Reset trim</button>
+      </section>
+
+      <section>
+        <h2>CDL</h2>
+        <label>Slope R <span id="slope-r-val">1.00</span><input id="slope-r" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+        <label>Slope G <span id="slope-g-val">1.00</span><input id="slope-g" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+        <label>Slope B <span id="slope-b-val">1.00</span><input id="slope-b" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+        <label>Offset R <span id="offset-r-val">0.000</span><input id="offset-r" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
+        <label>Offset G <span id="offset-g-val">0.000</span><input id="offset-g" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
+        <label>Offset B <span id="offset-b-val">0.000</span><input id="offset-b" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
+        <label>Power R <span id="power-r-val">1.00</span><input id="power-r" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
+        <label>Power G <span id="power-g-val">1.00</span><input id="power-g" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
+        <label>Power B <span id="power-b-val">1.00</span><input id="power-b" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
+        <label>CDL sat <span id="cdl-sat-val">1.00</span><input id="cdl-sat" type="range" min="0" max="2" step="0.01" value="1"></label>
+        <button type="button" id="reset-cdl">Reset CDL</button>
+      </section>
+
+      <section>
+        <h2>Monitor</h2>
+        <label class="check"><input id="split" type="checkbox" checked> Split log / graded</label>
+        <label class="check"><input id="bypass" type="checkbox"> Box bypass</label>
+        <label class="check"><input id="link-all" type="checkbox"> Link all cameras</label>
+        <label>Test plate
+          <select id="plate">
+            <option value="stage">Live stage</option>
+            <option value="bars">Colour bars</option>
+            <option value="chips">Skin / chip chart</option>
+          </select>
+        </label>
+        <label>Box range
+          <select id="range">
+            <option value="legal">legal</option>
+            <option value="full">full</option>
+          </select>
+        </label>
+        <button type="button" class="copper" id="take">Take selected to program</button>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span>Simulated LUT boxes · 33-point bake · tetrahedral preview</span>
+    <span>Keys: 1–3 select camera · Enter recall standby · Space Go</span>
+  </footer>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "size": 65,
+  "lut_size": 33,
+  "aces_domain": [
+    -0.5,
+    1.5
+  ],
+  "cameras": {
+    "slog3": "S-Log3 S-Gamut3.Cine",
+    "canonlog3": "CanonLog3 CinemaGamut D55"
+  },
+  "files": {
+    "display_legal": "display_legal.bin",
+    "display_full": "display_full.bin",
+    "slog3_to_acescct": "slog3_to_acescct.bin",
+    "acescct_to_slog3": "acescct_to_slog3.bin",
+    "slog3_legal_to_acescct": "slog3_legal_to_acescct.bin",
+    "slog3_full_to_acescct": "slog3_full_to_acescct.bin",
+    "film_slog3": "film_slog3.cube",
+    "canonlog3_to_acescct": "canonlog3_to_acescct.bin",
+    "acescct_to_canonlog3": "acescct_to_canonlog3.bin",
+    "canonlog3_legal_to_acescct": "canonlog3_legal_to_acescct.bin",
+    "canonlog3_full_to_acescct": "canonlog3_full_to_acescct.bin",
+    "film_canonlog3": "film_canonlog3.cube"
+  }
+}
