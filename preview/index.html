@@ -99,8 +99,8 @@
             <option value="sermon-neutral">sermon-neutral</option>
             <option value="prayer">prayer</option>
           </select>
-          <button type="button" id="preload">Preload</button>
-          <button type="button" class="copper" id="go">Go</button>
+          <button type="button" id="preload"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.75v6.5M4.25 5.75 7 8.5l2.75-2.75M2 10.25v2h10v-2"/></svg>Preload</button>
+          <button type="button" class="copper" id="go"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M4.25 2.5 11 7l-6.75 4.5z" fill="currentColor"/></svg>Go</button>
         </div>
       </section>
 
@@ -114,7 +114,7 @@
             <option value="cool">cool</option>
             <option value="film">film LUT</option>
           </select>
-          <button type="button" id="load-film">Load film LUT</button>
+          <button type="button" id="load-film"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.5 11.75 4.2v5.6L7 12.5 2.25 9.8V4.2z"/><path d="M2.25 4.2 7 6.95l4.75-2.75M7 6.95v5.55"/></svg>Load film LUT</button>
         </div>
         <label class="file">Drop or choose a .cube
           <input id="lut-file" type="file" accept=".cube">
@@ -129,7 +129,7 @@
         <label>Saturation <span id="saturation-val">1.00</span><input id="saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
         <label>Temp <span id="temp-val">0.00</span><input id="temp" type="range" min="-1" max="1" step="0.01" value="0"></label>
         <label>Tint <span id="tint-val">0.00</span><input id="tint" type="range" min="-1" max="1" step="0.01" value="0"></label>
-        <button type="button" id="reset-trim">Reset trim</button>
+        <button type="button" id="reset-trim"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset trim</button>
       </section>
 
       <section>
@@ -144,7 +144,7 @@
         <label>Power G <span id="power-g-val">1.00</span><input id="power-g" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
         <label>Power B <span id="power-b-val">1.00</span><input id="power-b" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
         <label>CDL sat <span id="cdl-sat-val">1.00</span><input id="cdl-sat" type="range" min="0" max="2" step="0.01" value="1"></label>
-        <button type="button" id="reset-cdl">Reset CDL</button>
+        <button type="button" id="reset-cdl"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset CDL</button>
       </section>
 
       <section>
@@ -165,13 +165,14 @@
             <option value="full">full</option>
           </select>
         </label>
-        <button type="button" class="copper" id="take">Take selected to program</button>
+        <button type="button" class="copper" id="take"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3.75 10.25 10.25 3.75M5 3.75h5.25V9"/></svg>Take selected to program</button>
       </section>
     </aside>
   </main>
 
   <footer class="foot">
     <span>Bethel camera stills · 33-point bake · tetrahedral preview</span>
+    <span class="license">StageGrade · GNU AGPL-3.0-only</span>
     <span>Keys: 1–6 select camera · Enter recall standby · Space Go</span>
   </footer>
   <script type="module" src="./js/app.js"></script>
