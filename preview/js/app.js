@@ -8,14 +8,17 @@ import {
   parseCube,
   sampleLut,
 } from "./color.js";
-import { renderPlate } from "./plates.js";
+import { loadStills, renderPlate } from "./plates.js";
 import { LutViewer } from "./viewer.js";
 
 const SHOW = {
   cameras: [
-    { id: "cam1", name: "Wide", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", shot: 0, driver: "sim · 2 slot" },
-    { id: "cam2", name: "Tight", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", shot: 1, driver: "sim · 2 slot" },
-    { id: "cam3", name: "Handheld", colorSpace: "CanonLog3 CinemaGamut D55", lutKey: "canonlog3", boxRange: "legal", shot: 2, driver: "sim · 2 slot" },
+    { id: "cam1", name: "Wide", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", driver: "sim · 2 slot" },
+    { id: "cam2", name: "Lead", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", driver: "sim · 2 slot" },
+    { id: "cam3", name: "Band", colorSpace: "CanonLog3 CinemaGamut D55", lutKey: "canonlog3", boxRange: "legal", driver: "sim · 2 slot" },
+    { id: "cam4", name: "Vocals", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", driver: "sim · 2 slot" },
+    { id: "cam5", name: "Crowd", colorSpace: "CanonLog3 CinemaGamut D55", lutKey: "canonlog3", boxRange: "legal", driver: "sim · 2 slot" },
+    { id: "cam6", name: "Stage", colorSpace: "S-Log3 S-Gamut3.Cine", lutKey: "slog3", boxRange: "legal", driver: "sim · 2 slot" },
   ],
   looks: {
     neutral: { name: "neutral", cdl: identityCdl(), lutFile: null },
@@ -45,6 +48,7 @@ const state = {
   split: true,
   linkAll: false,
   cameras: {},
+  stills: {},
   bakeMs: 0,
   uploads: 0,
 };
@@ -81,6 +85,7 @@ async function loadAssets() {
     "display_legal", "display_full",
     "acescct_to_slog3", "acescct_to_canonlog3",
     "slog3_to_acescct", "canonlog3_to_acescct",
+    "rec709_to_acescct",
   ];
   const assets = {};
   await Promise.all(names.map(async (name) => {
@@ -340,7 +345,7 @@ function bind() {
   window.addEventListener("keydown", (e) => {
     if (e.key === " ") { e.preventDefault(); go(); }
     if (e.key === "Enter") applyScene($("standby-select").value);
-    if (e.key >= "1" && e.key <= "3") {
+    if (e.key >= "1" && e.key <= "6") {
       state.selected = `cam${e.key}`;
       paintAll();
     }
@@ -352,7 +357,14 @@ function makePlate(w, h) {
 }
 
 async function main() {
-  $("status-line").textContent = "Loading OpenColorIO samples…";
+  $("status-line").textContent = "Loading OpenColorIO samples and Bethel stills…";
+  const stillsReady = loadStills().then((stills) => {
+    state.stills = stills;
+    const missing = Object.values(stills).filter((still) => !still).length;
+    if (missing) {
+      $("status-line").textContent = `Bethel stills loaded with ${missing} fallback${missing === 1 ? "" : "s"}`;
+    }
+  });
   await loadAssets();
   bind();
   for (const cam of SHOW.cameras) {
@@ -382,20 +394,20 @@ async function main() {
     const t = now / 1000;
     for (const cam of SHOW.cameras) {
       const cs = camState(cam.id);
-      renderPlate(cs.plate, cam, state.assets, t, state.plate);
+      renderPlate(cs.plate, cam, state.assets, t, state.plate, state.stills);
       cs.viewer.uploadPlate(cs.plate);
       cs.viewer.draw({ bypass: cs.bypass, split: state.split && cam.id === state.selected, splitAt: 0.5 });
     }
     const pgmCam = SHOW.cameras.find((c) => c.id === state.program);
     const pgm = camState(state.program);
-    renderPlate(state.cameras.program.plate, pgmCam, state.assets, t, state.plate);
+    renderPlate(state.cameras.program.plate, pgmCam, state.assets, t, state.plate, state.stills);
     state.cameras.program.viewer.uploadPlate(state.cameras.program.plate);
     state.cameras.program.viewer.uploadLut(pgm.lut);
     state.cameras.program.viewer.draw({ bypass: pgm.bypass, split: false });
     $("pgm-name").textContent = pgmCam.name;
     const selCam = SHOW.cameras.find((c) => c.id === state.selected);
     const sel = selected();
-    renderPlate(state.selectedPlate, selCam, state.assets, t, state.plate);
+    renderPlate(state.selectedPlate, selCam, state.assets, t, state.plate, state.stills);
     state.selectedViewer.uploadPlate(state.selectedPlate);
     state.selectedViewer.uploadLut(sel.lut);
     state.selectedViewer.draw({ bypass: sel.bypass, split: state.split, splitAt: 0.5 });
@@ -407,6 +419,7 @@ async function main() {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  await stillsReady;
 }
 
 function formatTc(t) {

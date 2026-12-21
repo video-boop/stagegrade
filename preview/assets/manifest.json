@@ -21,6 +21,7 @@
     "acescct_to_canonlog3": "acescct_to_canonlog3.bin",
     "canonlog3_legal_to_acescct": "canonlog3_legal_to_acescct.bin",
     "canonlog3_full_to_acescct": "canonlog3_full_to_acescct.bin",
-    "film_canonlog3": "film_canonlog3.cube"
+    "film_canonlog3": "film_canonlog3.cube",
+    "rec709_to_acescct": "rec709_to_acescct.bin"
   }
 }
