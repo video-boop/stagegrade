@@ -121,6 +121,16 @@ def main() -> None:
     manifest["files"]["display_legal"] = "display_legal.bin"
     manifest["files"]["display_full"] = "display_full.bin"
 
+    # Inverse of the SDR Rec.709 display transform. Preview stills are
+    # display-referred; this puts them back on the ACEScct grading axis so the
+    # camera-log encode and the baked LUT round-trip to the original picture.
+    inverse_display = ocio.DisplayViewTransform(
+        src=GRADING_SPACE, display=DEFAULT_DISPLAY, view=default_view())
+    inverse_display.setDirection(ocio.TRANSFORM_DIR_INVERSE)
+    rec709_to_aces = group_processor([inverse_display])
+    write_lut(OUT / "rec709_to_acescct.bin", bake_transform(rec709_to_aces, SIZE), SIZE, 0.0, 1.0)
+    manifest["files"]["rec709_to_acescct"] = "rec709_to_acescct.bin"
+
     for key, space in CAMERAS.items():
         to_aces = config().getProcessor(space, GRADING_SPACE).getDefaultCPUProcessor()
         from_aces = config().getProcessor(GRADING_SPACE, space).getDefaultCPUProcessor()

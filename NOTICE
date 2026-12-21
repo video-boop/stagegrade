@@ -3,3 +3,8 @@ Copyright 2026 Jesse Maitland and stagegrade contributors
 
 This product uses OpenColorIO (https://opencolorio.org), Copyright Contributors to the
 OpenColorIO Project, licensed under the BSD 3-Clause License.
+
+The virtual preview in preview/assets/bethel uses live-production camera stills
+from Bethel Church as source plates. Those stills remain the property of their
+rights holders and are included only so the look engine can be evaluated on real
+stage footage.
