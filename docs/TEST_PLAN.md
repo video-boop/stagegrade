@@ -13,7 +13,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-121 tests, about 5 seconds.
+247 tests, about 10 seconds. The tests that compare the browser preview with the Python
+code need `node` and are skipped without it.
 
 | File | Covers | Examples of what must hold |
 | --- | --- | --- |
@@ -24,6 +25,15 @@ pytest
 | `tests/test_engine.py` | Engine | Idle-slot-then-flip, rate limiting of fast knob moves, standby and go without an upload, fades hit the midpoint and land exactly, failed uploads are retried and do not disturb other cameras, thread safety |
 | `tests/test_osc.py` | OSC | Every address, nine kinds of bad message rejected with no side effects, real UDP loopback |
 | `tests/test_cli.py` | Command line | bake, check, render, probe, bench |
+| `tests/test_pipeline.py` | SDR, HLG, PQ and dual pipelines | A show without a pipeline loads and saves unchanged. PQ and HLG match published values. Reference white and 18% grey land where SDR expects them. The SDR trim never moves the HDR bake. Lift / gamma / gain equals its CDL. A chain built without the new arguments bakes the identical LUT to one given their defaults. The preview derives the same SDR picture |
+| `tests/test_companion.py` | Control API and Companion export | Every action and its bad inputs, feedback only on change, HTTP routes and errors over a real socket, OSC routing with the old addresses unchanged, every exported Companion key replayed against the engine, the preview exports the same file |
+
+The browser preview has two checks of its own, run with `node` and no browser:
+
+```bash
+node scripts/check_preview_bake.mjs       # preview SDR bake against OpenColorIO reference samples
+node scripts/check_preview_pipeline.mjs   # HDR bake against the exact render, scales, false colour, Companion
+```
 
 Rules for new code:
 

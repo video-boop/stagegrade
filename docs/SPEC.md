@@ -80,7 +80,7 @@ The operator preview (section 9) is a third, monitoring-only path.
 One chain exists per camera:
 
 ```
-LUT box axis -> camera log decode -> ACEScct -> look CDL -> live trim -> output -> LUT box axis
+LUT box axis -> camera log decode -> ACEScct -> look CDL -> look wheels -> live trim -> output -> LUT box axis
 ```
 
 | Stage | What it does | Notes |
@@ -88,8 +88,9 @@ LUT box axis -> camera log decode -> ACEScct -> look CDL -> live trim -> output 
 | Box axis in | Converts the LUT's 0..1 input axis to real SDI code values | See 4.5 |
 | Camera decode | Camera log and gamut to ACEScct | From the ACES studio config built into OpenColorIO |
 | Look CDL | Slope, offset, power, saturation | The saved part of a look |
-| Live trim | Exposure, contrast, saturation, temp, tint | Dynamic: changes without rebuilding the chain |
-| Output | ACEScct to Rec.709 display, or a user `.cube` | See 4.3 |
+| Look wheels | Lift, gamma, gain per channel | Optional. Applied as a second CDL, see 4.3 |
+| Live trim | Exposure, contrast, pivot, saturation, temp, tint | Dynamic: changes without rebuilding the chain |
+| Output | ACEScct to the pipeline's display, or a user `.cube` | See 4.3 and 4.7 |
 | Box axis out | Places the picture in legal range if the box does not | See 4.5 |
 
 Grading happens in ACEScct because it is a log space in which equal steps are close to
@@ -100,7 +101,8 @@ equal stops, so one set of controls behaves the same for every camera.
 | Control | Unit | Range | Neutral | Definition |
 | --- | --- | --- | --- | --- |
 | exposure | stops | -3 to 3 | 0 | Adds stops x 1/17.52 to every channel in ACEScct |
-| contrast | multiplier | 0.5 to 1.5 | 1 | Scales around 18% grey (0.4136 in ACEScct) |
+| contrast | multiplier | 0.5 to 1.5 | 1 | Scales around the pivot: 18% grey (0.4136 in ACEScct) unless moved |
+| pivot | stops | -2 to 2 | 0 | Moves the contrast pivot that many stops away from 18% grey |
 | saturation | multiplier | 0 to 2 | 1 | Scales distance from Rec.709 luma |
 | temp | stops | -1 to 1 | 0 | Positive raises red and lowers blue by that many stops |
 | tint | stops | -1 to 1 | 0 | Positive lowers green by that many stops |
@@ -118,6 +120,11 @@ A look is a name plus either or both of:
   one exported from DaVinci Resolve. The chain converts back from ACEScct to camera log
   and then applies the file. CDL and trim therefore act underneath the file LUT, the
   same way a node before a LUT works in a grading application.
+
+A look may also carry **lift / gamma / gain** wheels (`lgg`), three values per channel.
+They are exactly a CDL and are applied as one, after the look's own CDL:
+slope = gain x (1 - lift), offset = gain x lift, power = 1 / gamma. Gamma must be above
+zero. A look without `lgg` is unchanged.
 
 The built-in ACES transform has a film-style tone curve. With S-Log3 it places 18% grey
 near 38% and 90% white near 70% on a waveform. Teams that want a brighter broadcast
@@ -160,6 +167,54 @@ Log 3 (Cinema Gamut), DaVinci Intermediate, DJI D-Log, Panasonic V-Log, RED Log3
 Sony S-Log3 (S-Gamut3, S-Gamut3.Cine, and the Venice variants). `stagegrade cameras`
 prints the list for the installed OpenColorIO version.
 
+### 4.7 Pipelines
+
+**Built.** Modules `stagegrade.color` and `stagegrade.hdr`. Not yet checked on an HDR
+reference monitor.
+
+The pipeline is the display end of every chain. A show has one.
+
+| Pipeline | Box output | OpenColorIO display |
+| --- | --- | --- |
+| `rec709_sdr` (default) | Rec.709, BT.1886 | `Rec.1886 Rec.709 - Display` |
+| `rec2020_hlg` | Rec.2020 HLG | `Rec.2100-HLG - Display` |
+| `rec2020_pq` | Rec.2020 PQ (ST 2084) | `Rec.2100-PQ - Display` |
+| `dual_sdr_hdr` | The HDR primary (`hdr`: PQ or HLG), plus a derived Rec.709 LUT | As the primary |
+
+HDR views are picked by mastering peak (`peak_nits`, 400 to 10000, default 1000); the
+nearest peak the built-in config offers is used. A look with a LUT file ends in
+Rec.709, so in an HDR pipeline its picture is taken back to ACEScct and then rendered
+through the HDR transform.
+
+In `dual_sdr_hdr` the grade is made once, in HDR. The Rec.709 deliverable is derived
+from the HDR signal by `hdr.sdr_from_hdr` and baked by `ColorChain.bake_sdr`:
+
+1. Decode PQ or HLG to display light in nits.
+2. Apply the SDR trim exposure, and place HDR reference white (203 nits, BT.2408) at
+   SDR peak white.
+3. Rec.2020 to Rec.709 (BT.2087 matrix), with a soft compression of colours that fall
+   outside Rec.709.
+4. Highlight knee: linear below the knee, an exponential shoulder above it.
+5. BT.1886 encode (gamma 2.4), then SDR saturation, lift, gamma and gain.
+
+The **SDR trim pass** touches only that derived picture:
+
+| Control | Range | Neutral | Definition |
+| --- | --- | --- | --- |
+| exposure | -2 to 2 stops | 0 | Applied to display light before the knee |
+| rolloff | 0 to 1 | 0.5 | Knee start is 0.9 - 0.6 x rolloff of SDR peak: 0 is late and hard, 1 long and soft |
+| saturation | 0 to 2 | 1 | Around Rec.709 luma, on the SDR signal |
+| lift | -0.2 to 0.2 | 0 | Master lift on the SDR signal |
+| gamma | 0.5 to 2 | 1 | Master gamma on the SDR signal |
+| gain | 0.5 to 1.5 | 1 | Master gain on the SDR signal |
+
+A show-wide SDR trim lives in `pipeline.sdr_trim`; a scene entry may override it for one
+camera. `Engine.sdr_lut(camera_id)` bakes the deliverable for whatever is on air, and
+`stagegrade render` and `stagegrade bake --pipeline dual_sdr_hdr` write it next to the
+HDR LUT as `<name>_sdr.cube`. The engine uploads the primary LUT to each camera's box;
+sending the SDR LUT to a second box or to the SDR side of a dual-output box is not
+built yet.
+
 ## 5. Data model
 
 **Built.** Module `stagegrade.looks`. A show is one YAML file.
@@ -167,6 +222,11 @@ prints the list for the installed OpenColorIO version.
 ```yaml
 version: 1
 lut_size: 33
+pipeline:                         # optional. Omitted means rec709_sdr, as before
+  mode: dual_sdr_hdr              # rec709_sdr, rec2020_hlg, rec2020_pq or dual_sdr_hdr
+  hdr: rec2020_pq                 # the HDR primary in dual mode
+  peak_nits: 1000
+  sdr_trim: {rolloff: 0.6}        # see 4.7
 
 cameras:
   - id: cam1                      # used in OSC addresses
@@ -179,6 +239,7 @@ looks:
   neutral: {}
   warm:
     cdl: {slope: [1.06, 1.0, 0.93], sat: 1.08}
+    lgg: {gain: [1.02, 1.0, 0.98]}             # optional lift / gamma / gain wheels
   film:
     lut_file: luts/film.cube      # relative to the show file
 
@@ -187,8 +248,12 @@ scenes:
     "*": {look: neutral}          # "*" means every camera not named below
   praise-warm:
     "*": {look: warm}
-    cam3: {look: warm, trim: {exposure: 0.2}}
+    cam3: {look: warm, trim: {exposure: 0.2}, sdr_trim: {exposure: -0.3}}
 ```
+
+`pipeline` may also be written as just the mode name. `pipeline`, `lgg`, `trim.pivot`
+and `sdr_trim` are all optional and are left out when a show is saved with their
+defaults, so a show written before they existed loads and saves unchanged.
 
 Rules, all enforced when a show loads:
 
@@ -243,7 +308,8 @@ Adding a box is one class. See [HARDWARE.md](HARDWARE.md).
 
 ## 7. Control interface
 
-**Built:** OSC over UDP. **Planned:** HTTP and WebSocket API with state feedback, MIDI.
+**Built:** OSC over UDP, operator actions and feedback over OSC and HTTP, a Companion
+page export. **Planned:** a WebSocket API, MIDI in the engine.
 
 Module `stagegrade.osc`. All logic sits in `dispatch(engine, address, args)`, which has
 no network code, so other transports can reuse it.
@@ -264,6 +330,56 @@ no network code, so other transports can reuse it.
 never changes state and never stops the server.
 
 OSC has no authentication. Run stagegrade on a private control network or VLAN.
+
+### 7.1 Operator actions
+
+**Built.** Module `stagegrade.companion`. Not yet tried with a running Companion.
+
+The addresses above name a camera. A button panel works one level higher, on whatever
+slot is selected. `ControlSurface` holds that operator state (selected slot, program
+slot, false colour, which deliverable is monitored) and turns an action into engine
+calls. `stagegrade control` prints this map from the code.
+
+| Action | OSC address | Parameters | Effect |
+| --- | --- | --- | --- |
+| `slot/select` | `/stagegrade/slot/select` | camera | Select the slot the controls act on |
+| `scene/preload` | `/stagegrade/scene/preload` | scene | Standby |
+| `scene/go` | `/stagegrade/go` | | Take the preloaded scene |
+| `take` | `/stagegrade/take` | | Selected slot becomes the program slot |
+| `grade/bypass` | `/stagegrade/grade/bypass` | [on, off, toggle] | Box bypass on the selected slot |
+| `grade/false_color` | `/stagegrade/grade/false_color` | [on, off, toggle] | False colour on the monitor. Never touches a box |
+| `grade/reset` | `/stagegrade/grade/reset` | [all, trim, wheels] | Reset the selected slot's trim, its look's wheels, or both |
+| `pipeline/toggle_sdr_hdr` | `/stagegrade/pipeline/toggle_sdr_hdr` | | Switch between Rec.709 and the HDR primary. In dual, flip the monitored deliverable |
+| `wheel/nudge` | `/stagegrade/wheel/nudge` | wheel, axis, delta | Move offset, power, slope, lift, gamma or gain on the selected slot's look |
+| `trim/nudge` | `/stagegrade/trim/nudge` | param, delta | Relative live trim on the selected slot |
+
+Wheel axes are `x` and `y` (the colour puck: a move that keeps Rec.709 luma), `master`
+(all three channels) and `r`, `g`, `b`. A wheel edit changes the look, so every camera
+wearing that look follows. `take` and false colour are operator state only: stagegrade
+does not switch video.
+
+**Feedback.** `selected`, `program`, `scene`, `preloaded`, `bypass`, `false_color`,
+`pipeline` and `monitor`. `stagegrade run --feedback HOST[:PORT]` sends each change to
+`/stagegrade/feedback/<name>` and to the Companion custom variable `sg_<name>`.
+
+**HTTP.** `stagegrade run --http-port PORT` serves the same map. It binds to 127.0.0.1
+by default, has no authentication and sends no CORS headers, so a web page on another
+origin cannot drive it.
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/v1/state` | Engine snapshot plus the operator state |
+| `GET /api/v1/feedback` | The feedback values |
+| `GET /api/v1/actions` | The action and feedback map |
+| `GET /api/v1/companion.json` | A Companion page export for the running show |
+| `POST /api/v1/action/<action>` | Runs the action. Parameters as a JSON object or query string. 400 with a reason if it cannot run |
+
+**Companion.** `stagegrade companion-config [show] [--transport osc|http]` writes a
+Companion page export (format version 4, 8 x 4 keys) whose keys fire these actions
+through the Generic OSC or Generic HTTP connection and whose lamps read the `sg_`
+variables. The export's `SG SETUP` key creates those variables. The tests replay every
+exported key against the engine; importing the file into Companion itself has not been
+tested and may need adjusting to the installed version.
 
 ## 8. Cue model
 
@@ -288,7 +404,7 @@ Pacing rules:
 
 ## 9. Operator preview
 
-**Planned.**
+**Planned.** A browser simulation of the desk exists in `preview/` (9.1).
 
 The operator needs to see a change the moment a control moves, without waiting for the
 box. Design:
@@ -302,6 +418,34 @@ box. Design:
 The preview deliberately uses the baked LUT so that it matches the box. A few frames of
 delay are acceptable because this feed never goes to air. `stagegrade.cube.apply_lut`
 is the CPU reference for the GPU implementation.
+
+### 9.1 Virtual preview
+
+**Built.** `preview/`, plain ES modules, no build step, no hardware.
+
+The preview bakes 33-point LUTs in the browser with the same chain as 4.1 and shows them
+on camera stills with WebGL tetrahedral interpolation. It is a simulation for design,
+training and demonstration: it does not talk to the engine or to any box.
+
+| Area | What it has |
+| --- | --- |
+| Workspace | Pane toggles, presets (Full Desk, External Monitor, Dual SDR + HDR), draggable splitters, all remembered in `localStorage` |
+| Color | CDL wheels, lift / gamma / gain wheels, log trims with pivot, a tone curve, `.cube` loader |
+| Monitoring | Graded, Bypass, Original (Log), Split, False Color (IRE in SDR, nits in HDR); in dual: side by side, wipe and A/B |
+| Scopes | RGB parade, luma waveform, RGB overlay; IRE, PQ nits and HLG % scales; vectorscope with Rec.709 or Rec.2020 targets; HDR and SDR units together in dual |
+| Panels / I/O | The 7.1 action map with test buttons and a Companion export identical to the Python one, WebMIDI with MIDI Learn, Gamepad API mapping, a WebSocket bridge client for Tangent and Sony MSU / RCP |
+
+Known limits:
+
+- The SDR pipeline is checked against OpenColorIO (`scripts/check_preview_bake.mjs`).
+  The browser HDR render is an analytic tone scale, not OpenColorIO's output transform,
+  so HDR pictures and levels differ from what the engine bakes. The HDR to SDR
+  conversion of 4.7 is the same algorithm in both and is held equal by a test.
+- HDR pictures are tone-mapped for an SDR canvas. Scopes and false colour read the real
+  HDR signal.
+- The bridge process that would translate Tangent or Sony protocols to the WebSocket
+  messages is not built. MIDI, gamepad and bridge input have been exercised with
+  injected messages only, not with physical panels.
 
 ## 10. Performance requirements
 

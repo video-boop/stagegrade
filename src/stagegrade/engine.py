@@ -17,7 +17,8 @@ import numpy as np
 from .color import ColorChain
 from .cube import blend
 from .drivers import DeviceError, DeviceNotSupported, LutDevice, create_device
-from .looks import Assignment, Camera, Look, Scene, Show, ShowError, Trim
+from .looks import (CDL, HDR_PIPELINES, PIPELINES, Assignment, Camera, LiftGammaGain, Look,
+                    Pipeline, Scene, Show, ShowError, SdrTrim, Trim)
 
 log = logging.getLogger("stagegrade.engine")
 
@@ -40,6 +41,7 @@ class _Pending:
     chain: ColorChain
     lut: np.ndarray
     slot: int | None = None      # slot the LUT is already sitting in, if preloaded
+    sdr_trim: SdrTrim = SdrTrim()
 
 
 class CameraState:
@@ -48,6 +50,7 @@ class CameraState:
         self.device = device
         self.look: Look | None = None
         self.trim = Trim()
+        self.sdr_trim = SdrTrim()
         self.chain: ColorChain | None = None
         self.on_air: np.ndarray | None = None
         self.active_slot = 0
@@ -68,6 +71,7 @@ class Engine:
         self.show = show
         self.clock = clock
         self._lock = threading.RLock()
+        self.pipeline: Pipeline = show.pipeline
         self.current_scene: str | None = None
         self.preloaded_scene: str | None = None
         self.cameras: dict[str, CameraState] = {}
@@ -80,6 +84,7 @@ class Engine:
                     spec.setdefault("lut_size", show.lut_size)
                 device = create_device(spec)
             self.cameras[camera.id] = CameraState(camera, device)
+            self.cameras[camera.id].sdr_trim = show.pipeline.sdr_trim
 
     # ------------------------------------------------------------------ lifecycle
     def start(self, scene: str | None = None) -> None:
@@ -126,6 +131,7 @@ class Engine:
                 if assignment is None:
                     continue
                 self._set_target(state, self.show.look(assignment.look), assignment.trim, fade)
+                state.sdr_trim = self._sdr_trim_for(assignment)
             self.current_scene = name
             self.preloaded_scene = None
 
@@ -141,7 +147,8 @@ class Engine:
                 look = self.show.look(assignment.look)
                 chain = self._chain_for(state, look)
                 chain.set_trim(assignment.trim)
-                pending = _Pending(look, assignment.trim, chain, chain.bake(state.device.lut_size))
+                pending = _Pending(look, assignment.trim, chain, chain.bake(state.device.lut_size),
+                                   sdr_trim=self._sdr_trim_for(assignment))
                 if state.device.slots >= 2:
                     slot = (state.active_slot + 1) % state.device.slots
                     try:
@@ -164,6 +171,7 @@ class Engine:
                 if pending is None:
                     continue
                 state.look, state.trim, state.chain = pending.look, pending.trim, pending.chain
+                state.sdr_trim = pending.sdr_trim
                 state.chain.set_trim(pending.trim)
                 state.fade = None
                 done = False
@@ -214,10 +222,92 @@ class Engine:
             for state in self._select(camera_id):
                 state.device.set_bypass(on)
 
+    # ------------------------------------------------- pipeline, wheels, SDR trim
+    def set_pipeline(self, mode: str, *, hdr: str | None = None,
+                     peak_nits: float | None = None) -> Pipeline:
+        """Switch the colour pipeline and re-bake every camera into it.
+
+        mode is one of looks.PIPELINES. Looks, trims and SDR trims are kept; only the
+        display end of each chain changes, so this cuts (it never fades).
+        """
+        with self._lock:
+            if mode not in PIPELINES:
+                raise ShowError(f"pipeline must be one of {PIPELINES}, got {mode!r}")
+            if mode in HDR_PIPELINES and hdr is None:
+                hdr = mode                    # keep the dual-mode primary in step
+            pipeline = Pipeline(mode=mode, hdr=hdr or self.pipeline.hdr,
+                                peak_nits=self.pipeline.peak_nits if peak_nits is None else peak_nits,
+                                sdr_trim=self.pipeline.sdr_trim)
+            rebuild = (pipeline.primary, pipeline.peak_nits) != (self.pipeline.primary,
+                                                                 self.pipeline.peak_nits)
+            self.pipeline = self.show.pipeline = pipeline
+            if rebuild:
+                self.preloaded_scene = None
+                for state in self.cameras.values():
+                    state.pending = None
+                    if state.look is not None:
+                        state.chain = None        # force a new chain for the new display end
+                        self._set_target(state, state.look, state.trim, fade=0.0)
+            return pipeline
+
+    def update_look(self, name: str, *, cdl: CDL | None = None,
+                    lgg: LiftGammaGain | None = None) -> Look:
+        """Change a look's CDL and/or lift/gamma/gain live, as colour wheels do.
+
+        The look is replaced in the show and every camera wearing it is re-baked on the
+        next due tick, so a fast wheel is paced exactly like a trim knob.
+        """
+        with self._lock:
+            old = self.show.look(name)
+            look = Look(name, cdl=old.cdl if cdl is None else cdl, lut_file=old.lut_file,
+                        lgg=old.lgg if lgg is None else lgg)
+            self.show.looks[name] = look
+            for state in self.cameras.values():
+                if state.look is not None and state.look.name == name:
+                    state.look = look
+                    state.chain = self._chain_for(state, look)
+                    state.chain.set_trim(state.trim)
+                    state.dirty = True
+                if state.pending is not None and state.pending.look.name == name:
+                    state.pending = None          # the parked LUT no longer matches the look
+                    self.preloaded_scene = None
+            return look
+
+    def sdr_trim(self, camera_id: str, **changes: float) -> None:
+        """Set SDR trim pass values, for example sdr_trim("cam1", rolloff=0.7)."""
+        with self._lock:
+            for state in self._select(camera_id):
+                state.sdr_trim = state.sdr_trim.adjusted(**changes)
+
+    def reset_sdr_trim(self, camera_id: str) -> None:
+        with self._lock:
+            for state in self._select(camera_id):
+                state.sdr_trim = self.pipeline.sdr_trim
+
+    def sdr_lut(self, camera_id: str) -> np.ndarray:
+        """The tone-mapped Rec.709 deliverable for one camera, baked right now.
+
+        Only an HDR pipeline has one. In ``dual_sdr_hdr`` this is the LUT for the SDR
+        output (a second box, or the SDR side of a dual-output box); the HDR master is
+        whatever is on air.
+        """
+        with self._lock:
+            if not self.pipeline.is_hdr:
+                raise ShowError(f"pipeline {self.pipeline.mode!r} is already Rec.709 SDR; "
+                                f"there is no separate SDR deliverable")
+            if camera_id not in self.cameras:
+                raise ShowError(f"no camera {camera_id!r}; have {sorted(self.cameras)}")
+            state = self.cameras[camera_id]
+            if state.chain is None:
+                raise ShowError(f"camera {camera_id!r} has no look yet; call start() first")
+            return state.chain.bake_sdr(state.device.lut_size, state.sdr_trim)
+
     def store_scene(self, name: str) -> Scene:
         """Save what every camera shows right now as a scene in the show."""
         with self._lock:
-            assignments = {cid: Assignment(state.look.name, state.trim)
+            default = self.pipeline.sdr_trim
+            assignments = {cid: Assignment(state.look.name, state.trim,
+                                           None if state.sdr_trim == default else state.sdr_trim)
                            for cid, state in self.cameras.items() if state.look is not None}
             scene = Scene(name, assignments)
             self.show.scenes[name] = scene
@@ -252,12 +342,17 @@ class Engine:
             return {
                 "scene": self.current_scene,
                 "preloaded": self.preloaded_scene,
+                "pipeline": {"mode": self.pipeline.mode, "primary": self.pipeline.primary,
+                             "outputs": list(self.pipeline.outputs),
+                             "peak_nits": self.pipeline.peak_nits},
                 "cameras": {
                     cid: {
                         "name": s.camera.name,
                         "look": s.look.name if s.look else None,
                         "trim": {k: getattr(s.trim, k) for k in
-                                 ("exposure", "contrast", "saturation", "temp", "tint")},
+                                 ("exposure", "contrast", "saturation", "temp", "tint", "pivot")},
+                        "sdr_trim": {k: getattr(s.sdr_trim, k) for k in
+                                     ("exposure", "rolloff", "saturation", "lift", "gamma", "gain")},
                         "driver": s.device.driver,
                         "online": s.online,
                         "error": s.last_error,
@@ -278,7 +373,11 @@ class Engine:
 
     def _chain_for(self, state: CameraState, look: Look) -> ColorChain:
         return ColorChain(state.camera.color_space, look, box_range=state.camera.box_range,
-                          lut_path=self.show.resolve_lut_path(look))
+                          lut_path=self.show.resolve_lut_path(look),
+                          pipeline=self.pipeline.primary, peak_nits=self.pipeline.peak_nits)
+
+    def _sdr_trim_for(self, assignment: Assignment) -> SdrTrim:
+        return self.pipeline.sdr_trim if assignment.sdr_trim is None else assignment.sdr_trim
 
     def _apply_trim(self, state: CameraState, trim: Trim) -> None:
         state.trim = trim

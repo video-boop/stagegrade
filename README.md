@@ -65,16 +65,22 @@ flowchart LR
 | Piece | State |
 | --- | --- |
 | Color core: 15 camera log formats to Rec.709, CDL looks, live trim | Working, tested |
+| Lift / gamma / gain wheels on a look, contrast pivot on the trim | Working, tested |
+| Pipelines: Rec.709 SDR, Rec.2020 HLG, Rec.2020 PQ, dual SDR + HDR with an SDR trim pass | Working, tested. Not yet checked on an HDR reference monitor |
 | Grading under your own camera-log-to-Rec.709 `.cube` from Resolve | Working, tested |
 | Looks, scenes and a YAML show file | Working, tested |
 | Engine: cut, standby and go, crossfades, rate limiting, retry on failure | Working, tested against a simulated box |
 | OSC control for Companion and other senders | Working, tested |
+| Control API: operator actions and feedback over OSC and HTTP | Working, tested |
+| Bitfocus Companion page export (`stagegrade companion-config`) | Generated and tested against the engine. Not yet imported into a running Companion |
 | `folder` driver: writes `.cube` files to load with the vendor utility | Working |
 | Teranex Mini driver | Probe only. Needs a protocol capture |
 | Micro Converter (USB), 2110 IP converter, AJA ColorBox, FSI BoxIO drivers | Not started |
 | Operator preview through a capture card | Designed, not built |
 | Virtual web preview with Bethel Church camera stills | Working, in `preview/` |
-| Web UI, MIDI panels | Not started |
+| Colorist workspace in the preview: layouts, scopes, wheels, dual SDR + HDR | Working, in `preview/`. Simulated: it drives no hardware |
+| MIDI, gamepad and Tangent / OSC bridge input in the preview | Built against the browser APIs. Not yet tried with real panels |
+| Web UI connected to the engine | Not started |
 
 ## Quick start
 
@@ -91,6 +97,15 @@ git clone https://github.com/video-boop/stagegrade.git && cd stagegrade
 stagegrade check examples/show.yaml
 stagegrade render examples/show.yaml praise-warm --out out    # one .cube per camera
 stagegrade run examples/show.yaml                             # engine + OSC on udp 9000
+
+# HDR: bake for a Rec.2020 PQ box, or the HDR master plus its tone-mapped Rec.709 LUT
+stagegrade bake --camera "S-Log3 S-Gamut3.Cine" --pipeline rec2020_pq --out pq.cube
+stagegrade bake --camera "S-Log3 S-Gamut3.Cine" --pipeline dual_sdr_hdr --out hdr.cube   # + hdr_sdr.cube
+
+# Control surfaces
+stagegrade control                                            # the action and feedback map
+stagegrade companion-config examples/show.yaml --out stagegrade.companionconfig
+stagegrade run examples/show.yaml --http-port 9001 --feedback 127.0.0.1:12321
 
 # Browser preview with Bethel Church camera stills, no hardware:
 python scripts/build_preview_assets.py
@@ -111,6 +126,65 @@ With `stagegrade run` going, send OSC from Companion or any OSC tool:
 | `/stagegrade/cam/<id>/trim/reset` | none | Clear the trim |
 
 Use `all` as the camera id to move every camera together.
+
+Button panels work one level higher: select a slot, take it, nudge a wheel on whatever
+is selected. Those actions are also OSC addresses, and HTTP routes when `--http-port`
+is given. `stagegrade control` prints the full map from the code.
+
+| Action | OSC address | Arguments |
+| --- | --- | --- |
+| `slot/select` | `/stagegrade/slot/select` | camera id |
+| `take` | `/stagegrade/take` | none |
+| `scene/preload`, `scene/go` | `/stagegrade/scene/preload`, `/stagegrade/go` | scene name, none |
+| `grade/bypass`, `grade/false_color` | `/stagegrade/grade/bypass`, `/stagegrade/grade/false_color` | optional `on`, `off` or `toggle` |
+| `grade/reset` | `/stagegrade/grade/reset` | optional `all`, `trim` or `wheels` |
+| `pipeline/toggle_sdr_hdr` | `/stagegrade/pipeline/toggle_sdr_hdr` | none |
+| `wheel/nudge` | `/stagegrade/wheel/nudge` | wheel, axis, delta |
+| `trim/nudge` | `/stagegrade/trim/nudge` | param, delta |
+
+Over HTTP the same action is `POST /api/v1/action/<action>` with the arguments as a JSON
+object, and `GET /api/v1/feedback` reads the state a panel lights its keys from. The
+HTTP API has no authentication and binds to 127.0.0.1 unless told otherwise.
+
+`stagegrade companion-config` writes a Bitfocus Companion page (8 x 4 keys: cameras,
+scenes, Go, Take, bypass, false colour, reset, SDR / HDR, wheel and trim nudges) that fires these
+actions over the Generic OSC or Generic HTTP connection. Press its `SG SETUP` key once
+to create the variables the key lamps read, and start stagegrade with `--feedback`
+pointing at Companion's OSC listener to keep them current. The file is generated from
+the same map the engine dispatches and every key is replayed against the engine in the
+tests, but it has not yet been imported into a running Companion: please report what
+you find.
+
+## Colorist workspace (browser preview)
+
+`preview/` is a virtual desk that runs in a browser with no hardware. It bakes the same
+33-point LUTs as the engine and shows them on camera stills.
+
+- **Layout.** Toggle the Viewer, Slots, Color, Scopes, Scenes / Looks and Panels / I/O
+  panes, or pick a preset: Full Desk, External Monitor (no software viewer, large
+  scopes, for shading against a reference monitor) and Dual SDR + HDR. Drag the
+  splitters to resize. Layout and sizes are remembered in the browser.
+- **Pipelines.** Rec.709 SDR, Rec.2020 HLG, Rec.2020 PQ, or dual: grade the HDR master
+  and watch the tone-mapped Rec.709 deliverable beside it, with an SDR trim pass
+  (exposure, highlight rolloff, saturation, lift, gamma, gain) that never moves the HDR.
+- **Color.** CDL offset / power / slope wheels, lift / gamma / gain wheels, and log
+  trims (exposure, contrast, pivot, saturation, temp, tint). Drag a puck, Shift-drag
+  for fine moves, double-click to reset, or type R, G, B values.
+- **Monitoring.** Graded, Bypass, Original (Log), Split and False Color views. False
+  colour reads IRE in SDR and nits in HDR.
+- **Scopes.** RGB parade, luma waveform or RGB overlay on an IRE, PQ nits or HLG %
+  scale that follows the pipeline; a vectorscope with Rec.709 or Rec.2020 targets at
+  75% and 100% and a skin-tone line; in dual, HDR and SDR scopes side by side.
+- **Panels / I/O.** The Companion action map with test buttons and a Companion page
+  download, WebMIDI with MIDI Learn, a gamepad mapping, and a WebSocket bridge
+  protocol for Tangent panels and Sony MSU / RCP tally. The bridge process itself is
+  not part of stagegrade yet: the drawer documents the protocol it expects.
+
+Two limits to know. The browser has no OpenColorIO, so its HDR render is a simplified
+analytic tone scale: it shows how the pipeline behaves, while the Python engine bakes
+HDR through OpenColorIO's Rec.2100 output transforms, and the two HDR pictures are not
+identical. And an HDR picture is shown tone-mapped on an ordinary SDR canvas: the
+scopes and false colour read the real HDR signal, the picture is only a guide.
 
 ## Hardware
 

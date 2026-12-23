@@ -17,7 +17,22 @@ Address map (see docs/SPEC.md section 7):
     /stagegrade/cam/<id>/bypass          0 or 1
 
 <id> is a camera id from the show file, or "all". <param> is one of exposure,
-contrast, saturation, temp, tint.
+contrast, saturation, temp, tint, pivot.
+
+The operator-level actions of ``stagegrade.companion`` (select a slot, take, bypass,
+false colour, wheel nudges ...) ride the same server:
+
+    /stagegrade/slot/select              camera
+    /stagegrade/take
+    /stagegrade/grade/bypass             [on|off|toggle]
+    /stagegrade/grade/false_color        [on|off|toggle]
+    /stagegrade/grade/reset              [all|trim|wheels]
+    /stagegrade/pipeline/toggle_sdr_hdr
+    /stagegrade/wheel/nudge              wheel axis delta
+    /stagegrade/trim/nudge               param delta
+
+They act on the selected slot, so ``dispatch`` needs a ``ControlSurface`` for them;
+``serve`` makes one.
 """
 from __future__ import annotations
 
@@ -41,12 +56,26 @@ def _need(args: tuple, count: int, address: str) -> None:
         raise OscError(f"{address} needs {count} argument(s), got {len(args)}")
 
 
-def dispatch(engine: Engine, address: str, args: tuple | list = ()) -> str:
-    """Apply one OSC message to the engine. Returns a short description of what it did."""
+def dispatch(engine: Engine, address: str, args: tuple | list = (), surface=None) -> str:
+    """Apply one OSC message to the engine. Returns a short description of what it did.
+
+    ``surface`` is an optional ``companion.ControlSurface``. With it, the operator-level
+    actions listed above are accepted as well.
+    """
+    from .companion import ControlError, action_for_osc      # companion imports the engine too
+
     args = tuple(args)
     if not address.startswith(PREFIX + "/"):
         raise OscError(f"address must start with {PREFIX}/")
     parts = address[len(PREFIX) + 1:].strip("/").split("/")
+    act = action_for_osc(PREFIX + "/" + "/".join(parts))
+    if act is not None and act.id not in ("scene/go", "scene/preload"):   # those two are engine calls below
+        if surface is None:
+            raise OscError(f"{address} needs a control surface; use osc.serve or pass surface=")
+        try:
+            return surface.execute(act.id, args)
+        except ControlError as exc:
+            raise OscError(f"{address}: {exc}") from exc
     try:
         if parts == ["go"]:
             engine.go()
@@ -92,14 +121,22 @@ def dispatch(engine: Engine, address: str, args: tuple | list = ()) -> str:
     raise OscError(f"unknown address {address}")
 
 
-def serve(engine: Engine, host: str = "0.0.0.0", port: int = 9000):
-    """Start an OSC UDP server in a background thread. Returns (server, thread)."""
+def serve(engine: Engine, host: str = "0.0.0.0", port: int = 9000, surface=None):
+    """Start an OSC UDP server in a background thread. Returns (server, thread).
+
+    Pass the ``ControlSurface`` an HTTP server shares, or leave it out and one is made.
+    """
     from pythonosc.dispatcher import Dispatcher
     from pythonosc.osc_server import ThreadingOSCUDPServer
 
+    from .companion import ControlSurface
+
+    if surface is None:
+        surface = ControlSurface(engine)
+
     def handler(address: str, *args) -> None:
         try:
-            log.info("%s", dispatch(engine, address, args))
+            log.info("%s", dispatch(engine, address, args, surface))
         except OscError as exc:
             log.warning("ignored: %s", exc)
         except Exception:                         # a bad message must never stop the show

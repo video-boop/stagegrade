@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StageGrade · Virtual preview</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23191b1d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffa26d'/%3E%3C/svg%3E">
-  <meta name="description" content="Interactive StageGrade look engine preview using Bethel Church live-production camera stills. No hardware required.">
+  <meta name="description" content="Interactive StageGrade colorist workspace: SDR and HDR pipelines, color wheels, pro scopes and control surfaces, using Bethel Church live-production camera stills. No hardware required.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -17,6 +17,13 @@
       <span class="mark">STAGE<span>GRADE</span></span>
       <span class="micro">Virtual preview · Bethel stills</span>
     </div>
+    <div class="hud" aria-label="Engine status">
+      <div><span>Scene</span><strong id="hud-scene">walk-in</strong></div>
+      <div><span>Standby</span><strong id="hud-standby">—</strong></div>
+      <div><span>Bake</span><strong id="hud-bake">—</strong></div>
+      <div><span>Uploads</span><strong id="hud-uploads">0</strong></div>
+      <div><span>Active slot</span><strong id="hud-slot">LUT 1</strong></div>
+    </div>
     <div class="top-meta">
       <span class="pill live">STILLS LIVE</span>
       <span class="mono" id="timecode">00:00:00:00</span>
@@ -24,156 +31,419 @@
     </div>
   </header>
 
+  <nav class="workbar" aria-label="Workspace">
+    <div class="wb-group" role="group" aria-label="Panes">
+      <button type="button" class="wb-toggle" data-pane-toggle="viewer" aria-pressed="true" title="Show or hide the software viewer"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1.75" y="2.5" width="10.5" height="7" rx="1"/><path d="M5 12h4M7 9.5V12"/></svg>Viewer</button>
+      <button type="button" class="wb-toggle" data-pane-toggle="slots" aria-pressed="true" title="Show or hide the camera slot strip"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="1.5" y="4" width="3" height="6" rx="0.6"/><rect x="5.5" y="4" width="3" height="6" rx="0.6"/><rect x="9.5" y="4" width="3" height="6" rx="0.6"/></svg>Slots</button>
+      <button type="button" class="wb-toggle" data-pane-toggle="color" aria-pressed="true" title="Show or hide wheels, trims, curve and SDR trim"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.25"/><circle cx="7" cy="7" r="1.4"/><path d="M7 1.75v2M7 10.25v2"/></svg>Color</button>
+      <button type="button" class="wb-toggle" data-pane-toggle="scopes" aria-pressed="true" title="Show or hide the waveform and vectorscope"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.5 9.5c1.4 0 1.6-5 3-5s1.6 6 3 6 1.6-4 3-4 1 1.5 2 1.5"/><path d="M1.5 12.25h11"/></svg>Scopes</button>
+      <button type="button" class="wb-toggle" data-pane-toggle="scenes" aria-pressed="true" title="Show or hide scenes, looks and the LUT loader"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="2" y="2" width="4.25" height="4.25" rx="0.8"/><rect x="7.75" y="2" width="4.25" height="4.25" rx="0.8"/><rect x="2" y="7.75" width="4.25" height="4.25" rx="0.8"/><rect x="7.75" y="7.75" width="4.25" height="4.25" rx="0.8"/></svg>Scenes / Looks</button>
+      <button type="button" class="wb-toggle" data-pane-toggle="io" aria-pressed="false" title="Show or hide Companion, MIDI, gamepad and Tangent / OSC"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 4h6.5M10.75 4H12M2 10h1.25M5.5 10H12"/><circle cx="9.6" cy="4" r="1.2"/><circle cx="4.4" cy="10" r="1.2"/></svg>Panels / I/O</button>
+    </div>
+    <div class="wb-group" role="group" aria-label="Layout presets">
+      <button type="button" class="wb-preset" data-preset-btn="full" aria-pressed="true" title="Full Desk: monitors, camera slots, color wheels and scopes">Full Desk</button>
+      <button type="button" class="wb-preset" data-preset-btn="shading" aria-pressed="false" title="External Monitor / Shading Mode: no software viewer; the screen goes to slots, wheels and large scopes">External Monitor</button>
+      <button type="button" class="wb-preset" data-preset-btn="dual" aria-pressed="false" title="Dual SDR + HDR Compare: HDR Rec.2020 and tone-mapped SDR Rec.709 side by side, dual scopes and the SDR trim pass">Dual SDR + HDR</button>
+    </div>
+    <div class="wb-group wb-right">
+      <label class="wb-field" for="pipeline">Pipeline</label>
+      <select id="pipeline" aria-label="Color pipeline">
+        <option value="rec709_sdr">Rec.709 (SDR)</option>
+        <option value="rec2020_hlg">Rec.2020 HLG (HDR)</option>
+        <option value="rec2020_pq">Rec.2020 PQ (HDR)</option>
+        <option value="dual_sdr_hdr">Dual SDR + HDR (Simultaneous)</option>
+      </select>
+    </div>
+  </nav>
+
   <main class="desk">
-    <section class="monitors">
-      <div class="pgm-row">
-        <article class="monitor pgm">
-          <header><span class="tag pgm">PROGRAM</span><span id="pgm-name">Wide</span></header>
-          <canvas id="view-program"></canvas>
-        </article>
-        <article class="monitor selected">
-          <header><span class="tag">SELECTED</span><span id="cam-title">Wide</span></header>
-          <canvas id="view-selected"></canvas>
-        </article>
+    <div class="stage">
+      <section class="pane viewer-pane" data-pane="viewer" aria-label="Viewer">
+        <div class="pane-bar monitor-bar">
+          <div class="seg" id="view-mode" role="group" aria-label="Monitor view">
+            <button type="button" data-view="graded" aria-pressed="true" title="The full grade (G)">Graded</button>
+            <button type="button" data-view="bypass" aria-pressed="false" title="Grade bypass: camera transform only, look and trim off. Monitor only.">Bypass</button>
+            <button type="button" data-view="log" aria-pressed="false" title="The camera log signal as it arrives">Original (Log)</button>
+            <button type="button" data-view="split" aria-pressed="false" title="Original log on the left, grade on the right. Drag the picture to move the wipe.">Split</button>
+            <button type="button" data-view="false" aria-pressed="false" title="Exposure false color (F)">False Color</button>
+          </div>
+          <div class="seg" id="compare-mode" role="group" aria-label="HDR / SDR compare" hidden>
+            <button type="button" data-compare="side" aria-pressed="true" title="HDR and SDR on two monitors">Side-by-Side</button>
+            <button type="button" data-compare="split" aria-pressed="false" title="HDR on the left of the wipe, SDR on the right">Split</button>
+            <button type="button" data-compare="ab" aria-pressed="false" title="One monitor; flip between HDR and SDR (A)">A/B</button>
+          </div>
+          <button type="button" id="ab-flip" hidden title="Flip the monitored deliverable (A)"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 4.75h9.5M9 2.25l2.5 2.5L9 7.25M12 9.25H2.5M5 6.75l-2.5 2.5 2.5 2.5"/></svg><span id="ab-label">HDR</span></button>
+          <span class="bar-spacer"></span>
+          <label class="inline-field">Test plate
+            <select id="plate">
+              <option value="stage">Bethel cameras</option>
+              <option value="bars">Colour bars</option>
+              <option value="chips">Skin / chip chart</option>
+            </select>
+          </label>
+        </div>
+        <div class="fc-legend" id="fc-legend" hidden aria-label="False color legend">
+          <span class="fc-title" id="fc-unit">IRE</span>
+          <div class="fc-scale">
+            <canvas id="fc-ramp" height="10"></canvas>
+            <div class="fc-ticks" id="fc-ticks"></div>
+          </div>
+          <div class="fc-keys" id="fc-keys"></div>
+        </div>
+        <div class="viewer-body">
+          <div class="pgm-row">
+            <article class="monitor pgm" id="monitor-a">
+              <header><span class="tag pgm" id="monitor-a-tag">PROGRAM</span><span id="pgm-name">Wide</span></header>
+              <canvas id="view-program"></canvas>
+            </article>
+            <article class="monitor selected" id="monitor-b">
+              <header><span class="tag" id="monitor-b-tag">SELECTED</span><span id="cam-title">Wide</span></header>
+              <canvas id="view-selected"></canvas>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane slots-pane" data-pane="slots" aria-label="Camera slots">
+        <div class="pane-bar">
+          <h2 class="pane-title">Camera slots</h2>
+          <span class="micro pane-hint">Click selects · double-click takes</span>
+          <span class="bar-spacer"></span>
+          <label class="inline-field">Box range
+            <select id="range">
+              <option value="legal">legal</option>
+              <option value="full">full</option>
+            </select>
+          </label>
+          <label class="check"><input id="link-all" type="checkbox"> Link all cameras</label>
+          <label class="check" title="Hardware box bypass on the selected slot: the camera signal passes ungraded, on air."><input id="bypass" type="checkbox"> Box bypass</label>
+          <button type="button" class="copper" id="take"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3.75 10.25 10.25 3.75M5 3.75h5.25V9"/></svg>Take selected to program</button>
+        </div>
+        <div class="cam-row">
+          <button class="monitor cam" data-cam="cam1" type="button">
+            <header><span class="tag">CAM 1</span> Wide</header>
+            <canvas id="view-cam1"></canvas>
+          </button>
+          <button class="monitor cam" data-cam="cam2" type="button">
+            <header><span class="tag">CAM 2</span> Lead</header>
+            <canvas id="view-cam2"></canvas>
+          </button>
+          <button class="monitor cam" data-cam="cam3" type="button">
+            <header><span class="tag">CAM 3</span> Band</header>
+            <canvas id="view-cam3"></canvas>
+          </button>
+          <button class="monitor cam" data-cam="cam4" type="button">
+            <header><span class="tag">CAM 4</span> Vocals</header>
+            <canvas id="view-cam4"></canvas>
+          </button>
+          <button class="monitor cam" data-cam="cam5" type="button">
+            <header><span class="tag">CAM 5</span> Crowd</header>
+            <canvas id="view-cam5"></canvas>
+          </button>
+          <button class="monitor cam" data-cam="cam6" type="button">
+            <header><span class="tag">CAM 6</span> Stage</header>
+            <canvas id="view-cam6"></canvas>
+          </button>
+        </div>
+      </section>
+
+      <div class="splitter splitter-y" id="split-scopes" role="separator" aria-orientation="horizontal" aria-label="Resize scopes" tabindex="0" title="Drag to resize the scopes. Double-click to reset."></div>
+
+      <section class="pane scopes-pane" data-pane="scopes" aria-label="Scopes">
+        <div class="pane-bar scope-bar">
+          <h2 class="pane-title">Scopes</h2>
+          <div class="seg" id="scope-source" role="group" aria-label="Scope source">
+            <button type="button" data-source="sel" aria-pressed="true" title="Scope the selected slot">Selected</button>
+            <button type="button" data-source="pgm" aria-pressed="false" title="Scope the program slot">Program</button>
+          </div>
+          <div class="seg" id="scope-signal" role="group" aria-label="Scope signal" hidden>
+            <button type="button" data-signal="hdr" aria-pressed="true" title="Scope the HDR Rec.2020 master">HDR (Rec.2020)</button>
+            <button type="button" data-signal="sdr" aria-pressed="false" title="Scope the tone-mapped SDR Rec.709 deliverable">SDR (Rec.709)</button>
+            <button type="button" data-signal="dual" aria-pressed="false" title="Scope both at once">Dual</button>
+          </div>
+          <span class="bar-rule"></span>
+          <div class="seg" id="wf-mode" role="group" aria-label="Waveform mode">
+            <button type="button" data-wf="parade" aria-pressed="true" title="RGB Parade">Parade</button>
+            <button type="button" data-wf="luma" aria-pressed="false" title="Luma Waveform">Luma</button>
+            <button type="button" data-wf="overlay" aria-pressed="false" title="RGB Overlay">Overlay</button>
+          </div>
+          <select id="wf-scale" aria-label="Waveform scale" title="Waveform scale. Follows the pipeline until you change it.">
+            <option value="ire">IRE 0–100</option>
+            <option value="pq1000">PQ nits 0–1000</option>
+            <option value="pq4000">PQ nits 0–4000</option>
+            <option value="hlg">HLG % 0–100</option>
+          </select>
+          <label class="mini-range" title="Waveform trace intensity"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="2.4"/><path d="M7 1.5v1.6M7 10.9v1.6M1.5 7h1.6M10.9 7h1.6M3.1 3.1l1.15 1.15M9.75 9.75l1.15 1.15M3.1 10.9l1.15-1.15M9.75 4.25l1.15-1.15"/></svg><input id="wf-gain" type="range" min="0.2" max="4" step="0.05" value="1" aria-label="Waveform trace intensity"></label>
+          <label class="check" title="Result curve: draw the R, G, B tone response of the grade over the waveform"><input id="wf-curve" type="checkbox"> Curve</label>
+          <span class="bar-rule"></span>
+          <div class="seg" id="vs-gamut" role="group" aria-label="Vectorscope gamut">
+            <button type="button" data-gamut="rec709" aria-pressed="true" title="Rec.709 matrix and targets">709</button>
+            <button type="button" data-gamut="rec2020" aria-pressed="false" title="Rec.2020 matrix and targets">2020</button>
+          </div>
+          <div class="seg" id="vs-zoom" role="group" aria-label="Vectorscope zoom">
+            <button type="button" data-zoom="1" aria-pressed="true">1×</button>
+            <button type="button" data-zoom="2" aria-pressed="false">2×</button>
+          </div>
+          <label class="mini-range" title="Vectorscope trace intensity"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="2.4"/><path d="M7 1.5v1.6M7 10.9v1.6M1.5 7h1.6M10.9 7h1.6M3.1 3.1l1.15 1.15M9.75 9.75l1.15 1.15M3.1 10.9l1.15-1.15M9.75 4.25l1.15-1.15"/></svg><input id="vs-gain" type="range" min="0.2" max="4" step="0.05" value="1" aria-label="Vectorscope trace intensity"></label>
+        </div>
+        <div class="scopes-fit">
+          <div class="scopes" id="scope-grid">
+            <figure class="scope scope-wf" data-unit="a">
+              <figcaption><span id="wf-title-a">RGB Parade</span><span class="scope-src" id="wf-src-a">Selected · Rec.709</span></figcaption>
+              <div class="scope-plot"><canvas id="waveform"></canvas></div>
+            </figure>
+            <figure class="scope scope-vs" data-unit="a">
+              <figcaption><span id="vs-title-a">Vectorscope</span><span class="scope-src" id="vs-src-a">Rec.709 · 1×</span></figcaption>
+              <div class="scope-plot"><canvas id="vectorscope"></canvas></div>
+            </figure>
+            <figure class="scope scope-wf" data-unit="b" hidden>
+              <figcaption><span id="wf-title-b">RGB Parade</span><span class="scope-src" id="wf-src-b">SDR · Rec.709</span></figcaption>
+              <div class="scope-plot"><canvas id="waveform-b"></canvas></div>
+            </figure>
+            <figure class="scope scope-vs" data-unit="b" hidden>
+              <figcaption><span id="vs-title-b">Vectorscope</span><span class="scope-src" id="vs-src-b">Rec.709 · 1×</span></figcaption>
+              <div class="scope-plot"><canvas id="vectorscope-b"></canvas></div>
+            </figure>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="splitter splitter-x" id="split-panel" role="separator" aria-orientation="vertical" aria-label="Resize control panel" tabindex="0" title="Drag to resize the panel. Double-click to reset."></div>
+
+    <aside class="panel" id="side-panel" aria-label="Controls">
+      <div class="pane-group" data-pane="scenes">
+        <section>
+          <h2>Scenes</h2>
+          <div class="scene-grid">
+            <button type="button" data-scene="walk-in">Walk-in</button>
+            <button type="button" data-scene="praise-warm">Praise warm</button>
+            <button type="button" data-scene="praise-intimate">Intimate</button>
+            <button type="button" data-scene="sermon-neutral">Sermon</button>
+            <button type="button" data-scene="prayer">Prayer</button>
+          </div>
+          <div class="row">
+            <select id="standby-select" aria-label="Standby scene">
+              <option value="walk-in">walk-in</option>
+              <option value="praise-warm">praise-warm</option>
+              <option value="praise-intimate">praise-intimate</option>
+              <option value="sermon-neutral">sermon-neutral</option>
+              <option value="prayer">prayer</option>
+            </select>
+            <button type="button" id="preload"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.75v6.5M4.25 5.75 7 8.5l2.75-2.75M2 10.25v2h10v-2"/></svg>Preload</button>
+            <button type="button" class="copper" id="go"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M4.25 2.5 11 7l-6.75 4.5z" fill="currentColor"/></svg>Go</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Look</h2>
+          <div class="row">
+            <select id="look-select" aria-label="Look">
+              <option value="neutral">neutral</option>
+              <option value="warm">warm</option>
+              <option value="intimate">intimate</option>
+              <option value="cool">cool</option>
+              <option value="film">film LUT</option>
+            </select>
+            <button type="button" id="load-film"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.5 11.75 4.2v5.6L7 12.5 2.25 9.8V4.2z"/><path d="M2.25 4.2 7 6.95l4.75-2.75M7 6.95v5.55"/></svg>Load film LUT</button>
+          </div>
+          <label class="file">Drop or choose a .cube
+            <input id="lut-file" type="file" accept=".cube">
+          </label>
+          <p class="micro" id="lut-name">No file LUT on this look</p>
+        </section>
       </div>
-      <div class="cam-row">
-        <button class="monitor cam" data-cam="cam1" type="button">
-          <header><span class="tag">CAM 1</span> Wide</header>
-          <canvas id="view-cam1"></canvas>
-        </button>
-        <button class="monitor cam" data-cam="cam2" type="button">
-          <header><span class="tag">CAM 2</span> Lead</header>
-          <canvas id="view-cam2"></canvas>
-        </button>
-        <button class="monitor cam" data-cam="cam3" type="button">
-          <header><span class="tag">CAM 3</span> Band</header>
-          <canvas id="view-cam3"></canvas>
-        </button>
-        <button class="monitor cam" data-cam="cam4" type="button">
-          <header><span class="tag">CAM 4</span> Vocals</header>
-          <canvas id="view-cam4"></canvas>
-        </button>
-        <button class="monitor cam" data-cam="cam5" type="button">
-          <header><span class="tag">CAM 5</span> Crowd</header>
-          <canvas id="view-cam5"></canvas>
-        </button>
-        <button class="monitor cam" data-cam="cam6" type="button">
-          <header><span class="tag">CAM 6</span> Stage</header>
-          <canvas id="view-cam6"></canvas>
-        </button>
+
+      <div class="pane-group" data-pane="color">
+        <section>
+          <div class="section-head">
+            <h2>Color</h2>
+            <span class="chip" id="color-target">Wide · neutral</span>
+          </div>
+          <div class="tabs" id="color-tabs" role="tablist" aria-label="Color mixing mode">
+            <button type="button" role="tab" id="tab-cdl" data-tab="cdl" aria-selected="true" aria-controls="panel-cdl" title="ASC CDL: Offset, Power, Slope">CDL</button>
+            <button type="button" role="tab" id="tab-primary" data-tab="primary" aria-selected="false" aria-controls="panel-primary" title="Primary wheels: Lift, Gamma, Gain">Primary</button>
+            <button type="button" role="tab" id="tab-log" data-tab="log" aria-selected="false" aria-controls="panel-log" title="Log trims: exposure, contrast, pivot, saturation, temp, tint">Log / Trim</button>
+          </div>
+
+          <div class="tabpanel" id="panel-cdl" role="tabpanel" aria-labelledby="tab-cdl">
+            <div class="wheels">
+              <div id="wheel-offset"></div>
+              <div id="wheel-power"></div>
+              <div id="wheel-slope"></div>
+            </div>
+            <label>CDL sat <span id="cdl-sat-val">1.00</span><input id="cdl-sat" type="range" min="0" max="2" step="0.01" value="1"></label>
+            <button type="button" id="reset-cdl"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset CDL</button>
+          </div>
+
+          <div class="tabpanel" id="panel-primary" role="tabpanel" aria-labelledby="tab-primary" hidden>
+            <div class="wheels">
+              <div id="wheel-lift"></div>
+              <div id="wheel-gamma"></div>
+              <div id="wheel-gain"></div>
+            </div>
+            <button type="button" id="reset-lgg"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset wheels</button>
+          </div>
+
+          <div class="tabpanel" id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+            <label>Exposure <span id="exposure-val">0.00</span><input id="exposure" type="range" min="-3" max="3" step="0.01" value="0"></label>
+            <label>Contrast <span id="contrast-val">1.00</span><input id="contrast" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+            <label>Pivot <span id="pivot-val">0.00</span><input id="pivot" type="range" min="-2" max="2" step="0.01" value="0"></label>
+            <label>Saturation <span id="saturation-val">1.00</span><input id="saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
+            <label>Temp <span id="temp-val">0.00</span><input id="temp" type="range" min="-1" max="1" step="0.01" value="0"></label>
+            <label>Tint <span id="tint-val">0.00</span><input id="tint" type="range" min="-1" max="1" step="0.01" value="0"></label>
+            <button type="button" id="reset-trim"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset trim</button>
+          </div>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <h2>Tone curve</h2>
+            <span class="chip" id="curve-target">Rec.709</span>
+          </div>
+          <canvas id="tone-curve" aria-label="Live R, G, B tone curve of the grade"></canvas>
+          <p class="micro curve-note">Graded vs ungraded neutral ramp · R G B</p>
+        </section>
+
+        <section id="hdr-section" hidden>
+          <div class="section-head">
+            <h2>HDR master</h2>
+            <span class="chip" id="hdr-chip">Rec.2020 PQ</span>
+          </div>
+          <div class="row row-fields">
+            <div class="inline-field" id="hdr-transfer-field">Grade in
+              <div class="seg" id="hdr-transfer" role="group" aria-label="HDR primary">
+                <button type="button" data-hdr="rec2020_pq" aria-pressed="true">PQ</button>
+                <button type="button" data-hdr="rec2020_hlg" aria-pressed="false">HLG</button>
+              </div>
+            </div>
+            <label class="inline-field">Peak
+              <select id="peak" aria-label="HDR mastering peak">
+                <option value="1000">1000 nits</option>
+                <option value="4000">4000 nits</option>
+              </select>
+            </label>
+          </div>
+          <p class="micro curve-note">HDR monitors are display-mapped for this SDR canvas. Scopes and false color read the real HDR signal.</p>
+        </section>
+
+        <section id="sdr-trim-section" hidden>
+          <div class="section-head">
+            <h2>SDR trim pass</h2>
+            <span class="chip">Rec.709 only</span>
+          </div>
+          <label>SDR exposure <span id="sdr-exposure-val">0.00</span><input id="sdr-exposure" type="range" min="-2" max="2" step="0.01" value="0"></label>
+          <label>Highlight rolloff / knee <span id="sdr-rolloff-val">0.50</span><input id="sdr-rolloff" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+          <label>SDR saturation <span id="sdr-saturation-val">1.00</span><input id="sdr-saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
+          <label>SDR lift <span id="sdr-lift-val">0.000</span><input id="sdr-lift" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
+          <label>SDR gamma <span id="sdr-gamma-val">1.00</span><input id="sdr-gamma" type="range" min="0.5" max="2" step="0.01" value="1"></label>
+          <label>SDR gain <span id="sdr-gain-val">1.00</span><input id="sdr-gain" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
+          <button type="button" id="reset-sdr"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset SDR trim</button>
+        </section>
       </div>
-      <div class="scopes">
-        <figure>
-          <figcaption>Waveform</figcaption>
-          <canvas id="waveform" width="360" height="120"></canvas>
-        </figure>
-        <figure>
-          <figcaption>Vectorscope</figcaption>
-          <canvas id="vectorscope" width="160" height="120"></canvas>
-        </figure>
-        <div class="hud">
-          <div><span>Scene</span><strong id="hud-scene">walk-in</strong></div>
-          <div><span>Standby</span><strong id="hud-standby">—</strong></div>
-          <div><span>Bake</span><strong id="hud-bake">—</strong></div>
-          <div><span>Uploads</span><strong id="hud-uploads">0</strong></div>
-          <div><span>Active slot</span><strong id="hud-slot">LUT 1</strong></div>
+    </aside>
+
+    <aside class="io" id="io-panel" data-pane="io" aria-label="Panels and I/O" hidden>
+      <div class="io-head">
+        <h2>Panels / I/O</h2>
+        <span class="pill sim" id="io-state">SIMULATED</span>
+        <button type="button" class="icon-btn" id="io-close" title="Close Panels / I/O" aria-label="Close Panels / I/O"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+      </div>
+      <div class="tabs" id="io-tabs" role="tablist" aria-label="Control surfaces">
+        <button type="button" role="tab" id="io-tab-companion" data-io="companion" aria-selected="true" aria-controls="io-companion">Companion</button>
+        <button type="button" role="tab" id="io-tab-midi" data-io="midi" aria-selected="false" aria-controls="io-midi">MIDI</button>
+        <button type="button" role="tab" id="io-tab-gamepad" data-io="gamepad" aria-selected="false" aria-controls="io-gamepad">Gamepad</button>
+        <button type="button" role="tab" id="io-tab-bridge" data-io="bridge" aria-selected="false" aria-controls="io-bridge">Tangent / OSC</button>
+      </div>
+
+      <div class="io-body">
+        <div class="tabpanel" id="io-companion" role="tabpanel" aria-labelledby="io-tab-companion">
+          <p class="io-note">Bitfocus Companion drives StageGrade over OSC or HTTP. In this preview every action runs locally: press Test and watch the desk.</p>
+          <div class="io-fields">
+            <label class="inline-field">Host<input type="text" id="cmp-host" value="127.0.0.1" spellcheck="false" autocomplete="off"></label>
+            <label class="inline-field">OSC<input type="number" id="cmp-osc-port" value="9000" min="1" max="65535"></label>
+            <label class="inline-field">HTTP<input type="number" id="cmp-http-port" value="9001" min="1" max="65535"></label>
+            <div class="seg" id="cmp-transport" role="group" aria-label="Companion transport">
+              <button type="button" data-transport="osc" aria-pressed="true">OSC</button>
+              <button type="button" data-transport="http" aria-pressed="false">HTTP</button>
+            </div>
+          </div>
+          <h3>Actions</h3>
+          <div class="io-actions" id="cmp-actions"></div>
+          <h3>Feedback</h3>
+          <dl class="io-feedback" id="cmp-feedback"></dl>
+          <button type="button" class="copper wide" id="cmp-download"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.75v6.5M4.25 5.75 7 8.5l2.75-2.75M2 10.25v2h10v-2"/></svg>Download Companion Preset JSON</button>
+          <p class="io-note">A Companion page export (format 4, Companion 3.2 or newer): an 8 × 4 page with slot, scene, take, bypass, false color and nudge keys. Import it under Import / Export, then press SG SETUP once to create the feedback variables.</p>
+          <h3>Monitor</h3>
+          <ol class="io-log" id="cmp-log" aria-live="polite"></ol>
+        </div>
+
+        <div class="tabpanel" id="io-midi" role="tabpanel" aria-labelledby="io-tab-midi" hidden>
+          <p class="io-note">Bind encoders, faders and buttons from any class-compliant MIDI surface: Loupedeck, X-Touch, Behringer and generic controllers. Faders and absolute encoders map across the control range; buttons fire on press.</p>
+          <div class="io-status">
+            <span class="pill" id="midi-state">NOT STARTED</span>
+            <button type="button" id="midi-enable"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.25"/><circle cx="4.6" cy="7.6" r="0.6" fill="currentColor"/><circle cx="7" cy="9.3" r="0.6" fill="currentColor"/><circle cx="9.4" cy="7.6" r="0.6" fill="currentColor"/><path d="M6.2 2.6h1.6"/></svg>Enable MIDI</button>
+          </div>
+          <p class="micro" id="midi-inputs">No inputs</p>
+          <h3>MIDI learn</h3>
+          <div class="io-map" id="midi-map"></div>
+          <button type="button" id="midi-clear"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Clear all bindings</button>
+          <h3>Monitor</h3>
+          <ol class="io-log" id="midi-log" aria-live="polite"></ol>
+        </div>
+
+        <div class="tabpanel" id="io-gamepad" role="tabpanel" aria-labelledby="io-tab-gamepad" hidden>
+          <p class="io-note">Any HTML5 gamepad or joystick: dual-stick pads, 3-axis joysticks, Stream Deck + dials through a gamepad bridge, and Tangent-style balls mapped as axes.</p>
+          <div class="io-status">
+            <span class="pill" id="pad-state">NO GAMEPAD</span>
+            <label class="check"><input id="pad-enable" type="checkbox" checked> Use gamepad</label>
+          </div>
+          <p class="micro" id="pad-name">Press a button on the controller to wake it</p>
+          <label>Deadzone <span id="pad-deadzone-val">0.12</span><input id="pad-deadzone" type="range" min="0" max="0.5" step="0.01" value="0.12"></label>
+          <label>Sensitivity <span id="pad-sensitivity-val">1.00</span><input id="pad-sensitivity" type="range" min="0.1" max="3" step="0.05" value="1"></label>
+          <h3>Axes</h3>
+          <div class="pad-axes" id="pad-axes"></div>
+          <h3>Mapping</h3>
+          <table class="io-table">
+            <tbody>
+              <tr><th>Left stick</th><td>Puck of the active wheel <span class="chip" id="pad-wheel">Offset</span></td></tr>
+              <tr><th>Right stick Y · twist</th><td>Master of the active wheel</td></tr>
+              <tr><th>LB / RB</th><td>Previous / next wheel</td></tr>
+              <tr><th>LT / RT</th><td>Exposure down / up</td></tr>
+              <tr><th>D-pad left / right</th><td>Previous / next slot</td></tr>
+              <tr><th>A · B · X · Y</th><td>Take · Bypass · False color · Reset grade</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tabpanel" id="io-bridge" role="tabpanel" aria-labelledby="io-tab-bridge" hidden>
+          <p class="io-note">Tangent panels and Sony MSU / RCP units do not speak to a browser directly. A small local bridge turns their protocol into JSON over a WebSocket. The bridge is not part of this build; this is the protocol it must speak.</p>
+          <div class="io-fields">
+            <label class="inline-field grow">Bridge URL<input type="text" id="bridge-url" value="ws://127.0.0.1:9002/stagegrade" spellcheck="false" autocomplete="off"></label>
+            <button type="button" id="bridge-connect"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5.25 8.75 8.75 5.25M6 3.5l.9-.9a2.5 2.5 0 0 1 3.5 3.5l-.9.9M8 10.5l-.9.9a2.5 2.5 0 0 1-3.5-3.5l.9-.9"/></svg>Connect</button>
+          </div>
+          <div class="io-status">
+            <span class="pill" id="bridge-state">DISCONNECTED</span>
+            <label class="check"><input id="bridge-tally" type="checkbox" checked> Follow tally</label>
+            <label class="check"><input id="bridge-select" type="checkbox" checked> Follow RCP select</label>
+          </div>
+          <h3>Protocol</h3>
+          <pre class="io-pre" id="bridge-protocol"></pre>
+          <h3>Tangent Ripple · Element · Wave</h3>
+          <table class="io-table" id="bridge-tangent"></table>
+          <h3>Sony MSU · RCP</h3>
+          <table class="io-table" id="bridge-sony"></table>
+          <h3>Monitor</h3>
+          <ol class="io-log" id="bridge-log" aria-live="polite"></ol>
         </div>
       </div>
-    </section>
-
-    <aside class="panel">
-      <section>
-        <h2>Scenes</h2>
-        <div class="scene-grid">
-          <button type="button" data-scene="walk-in">Walk-in</button>
-          <button type="button" data-scene="praise-warm">Praise warm</button>
-          <button type="button" data-scene="praise-intimate">Intimate</button>
-          <button type="button" data-scene="sermon-neutral">Sermon</button>
-          <button type="button" data-scene="prayer">Prayer</button>
-        </div>
-        <div class="row">
-          <select id="standby-select">
-            <option value="walk-in">walk-in</option>
-            <option value="praise-warm">praise-warm</option>
-            <option value="praise-intimate">praise-intimate</option>
-            <option value="sermon-neutral">sermon-neutral</option>
-            <option value="prayer">prayer</option>
-          </select>
-          <button type="button" id="preload"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.75v6.5M4.25 5.75 7 8.5l2.75-2.75M2 10.25v2h10v-2"/></svg>Preload</button>
-          <button type="button" class="copper" id="go"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M4.25 2.5 11 7l-6.75 4.5z" fill="currentColor"/></svg>Go</button>
-        </div>
-      </section>
-
-      <section>
-        <h2>Look</h2>
-        <div class="row">
-          <select id="look-select">
-            <option value="neutral">neutral</option>
-            <option value="warm">warm</option>
-            <option value="intimate">intimate</option>
-            <option value="cool">cool</option>
-            <option value="film">film LUT</option>
-          </select>
-          <button type="button" id="load-film"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 1.5 11.75 4.2v5.6L7 12.5 2.25 9.8V4.2z"/><path d="M2.25 4.2 7 6.95l4.75-2.75M7 6.95v5.55"/></svg>Load film LUT</button>
-        </div>
-        <label class="file">Drop or choose a .cube
-          <input id="lut-file" type="file" accept=".cube">
-        </label>
-        <p class="micro" id="lut-name">No file LUT on this look</p>
-      </section>
-
-      <section>
-        <h2>Live trim</h2>
-        <label>Exposure <span id="exposure-val">0.00</span><input id="exposure" type="range" min="-3" max="3" step="0.01" value="0"></label>
-        <label>Contrast <span id="contrast-val">1.00</span><input id="contrast" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
-        <label>Saturation <span id="saturation-val">1.00</span><input id="saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
-        <label>Temp <span id="temp-val">0.00</span><input id="temp" type="range" min="-1" max="1" step="0.01" value="0"></label>
-        <label>Tint <span id="tint-val">0.00</span><input id="tint" type="range" min="-1" max="1" step="0.01" value="0"></label>
-        <button type="button" id="reset-trim"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset trim</button>
-      </section>
-
-      <section>
-        <h2>CDL</h2>
-        <label>Slope R <span id="slope-r-val">1.00</span><input id="slope-r" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
-        <label>Slope G <span id="slope-g-val">1.00</span><input id="slope-g" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
-        <label>Slope B <span id="slope-b-val">1.00</span><input id="slope-b" type="range" min="0.5" max="1.5" step="0.01" value="1"></label>
-        <label>Offset R <span id="offset-r-val">0.000</span><input id="offset-r" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
-        <label>Offset G <span id="offset-g-val">0.000</span><input id="offset-g" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
-        <label>Offset B <span id="offset-b-val">0.000</span><input id="offset-b" type="range" min="-0.2" max="0.2" step="0.001" value="0"></label>
-        <label>Power R <span id="power-r-val">1.00</span><input id="power-r" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
-        <label>Power G <span id="power-g-val">1.00</span><input id="power-g" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
-        <label>Power B <span id="power-b-val">1.00</span><input id="power-b" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
-        <label>CDL sat <span id="cdl-sat-val">1.00</span><input id="cdl-sat" type="range" min="0" max="2" step="0.01" value="1"></label>
-        <button type="button" id="reset-cdl"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 7a4.4 4.4 0 1 0 1.35-3.17"/><path d="M2.4 1.9v2.5h2.5"/></svg>Reset CDL</button>
-      </section>
-
-      <section>
-        <h2>Monitor</h2>
-        <label class="check"><input id="split" type="checkbox" checked> Split log / graded</label>
-        <label class="check"><input id="bypass" type="checkbox"> Box bypass</label>
-        <label class="check"><input id="link-all" type="checkbox"> Link all cameras</label>
-        <label>Test plate
-          <select id="plate">
-            <option value="stage">Bethel cameras</option>
-            <option value="bars">Colour bars</option>
-            <option value="chips">Skin / chip chart</option>
-          </select>
-        </label>
-        <label>Box range
-          <select id="range">
-            <option value="legal">legal</option>
-            <option value="full">full</option>
-          </select>
-        </label>
-        <button type="button" class="copper" id="take"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3.75 10.25 10.25 3.75M5 3.75h5.25V9"/></svg>Take selected to program</button>
-      </section>
     </aside>
   </main>
 
   <footer class="foot">
     <span>Bethel camera stills · 33-point bake · tetrahedral preview</span>
     <span class="license">StageGrade · GNU AGPL-3.0-only</span>
-    <span>Keys: 1–6 select camera · Enter recall standby · Space Go</span>
+    <span>Keys: 1–6 camera · Enter recall standby · Space Go · T take · F false color · A HDR / SDR</span>
   </footer>
   <script type="module" src="./js/app.js"></script>
 </body>
