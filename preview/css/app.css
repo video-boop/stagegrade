@@ -145,6 +145,11 @@ input[type="range"] { width: 100%; accent-color: var(--copper); }
 .check { display: flex; align-items: center; gap: 8px; }
 .file { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; }
 
+.scopes figcaption[data-scope-mode] { cursor: pointer; }
+.scopes figcaption[data-scope-mode]:hover { color: var(--copper); }
+.monitor.selected, .scopes canvas { cursor: crosshair; }
+#view-selected-link { position: absolute; width: auto; height: auto; aspect-ratio: auto; background: transparent; pointer-events: none; }
+
 @media (max-width: 1100px) {
   .desk, .pgm-row, .scopes { grid-template-columns: 1fr; }
   .cam-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }

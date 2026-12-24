@@ -9,6 +9,14 @@ import {
   sampleLut,
 } from "./color.js";
 import { loadStills, renderPlate } from "./plates.js";
+import {
+  collectLinkedPixels,
+  drawVectorscope,
+  drawWaveform,
+  nextWaveformMode,
+  sampleGradedPixel,
+  waveformCaption,
+} from "./scopes.js";
 import { LutViewer } from "./viewer.js";
 
 const SHOW = {
@@ -51,6 +59,8 @@ const state = {
   stills: {},
   bakeMs: 0,
   uploads: 0,
+  waveformMode: "parade",
+  link: { picture: null, wave: null, vector: null },
 };
 
 function $(id) {
@@ -226,36 +236,73 @@ function paintControls() {
   });
 }
 
+function gradedLut() {
+  const cs = selected();
+  return cs.bypass ? null : cs.lut;
+}
+
 function paintScopes() {
   const cs = selected();
-  const plate = cs.plate;
+  const lut = gradedLut();
   const wave = $("waveform");
   const vec = $("vectorscope");
-  const wctx = wave.getContext("2d");
-  const vctx = vec.getContext("2d");
-  wctx.fillStyle = "#141618";
-  wctx.fillRect(0, 0, wave.width, wave.height);
-  vctx.fillStyle = "#141618";
-  vctx.fillRect(0, 0, vec.width, vec.height);
-  wctx.fillStyle = "rgba(255,162,109,0.55)";
-  vctx.fillStyle = "rgba(255,162,109,0.45)";
-  const lut = cs.bypass ? null : cs.lut;
-  for (let y = 0; y < plate.height; y += 2) {
-    for (let x = 0; x < plate.width; x += 3) {
-      const i = (y * plate.width + x) * 4;
-      let r = plate.data[i] / 255;
-      let g = plate.data[i + 1] / 255;
-      let b = plate.data[i + 2] / 255;
-      if (lut) [r, g, b] = sampleLut(lut, r, g, b);
-      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const wx = Math.round((x / plate.width) * wave.width);
-      const wy = Math.round((1 - luma) * (wave.height - 1));
-      wctx.fillRect(wx, wy, 1, 1);
-      const vx = Math.round(vec.width / 2 + (b - luma) * vec.width * 0.9);
-      const vy = Math.round(vec.height / 2 - (r - luma) * vec.height * 0.9);
-      vctx.fillRect(vx, vy, 1, 1);
-    }
+  drawWaveform(wave, cs.plate, lut, sampleLut, state.waveformMode, state.link);
+  drawVectorscope(vec, cs.plate, lut, sampleLut, state.link);
+  paintLinkedPicture();
+}
+
+function canvasPoint(canvas, event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
+function ensureLinkOverlay() {
+  const host = document.querySelector(".monitor.selected");
+  let overlay = $("view-selected-link");
+  if (!overlay) {
+    overlay = document.createElement("canvas");
+    overlay.id = "view-selected-link";
+    overlay.setAttribute("aria-hidden", "true");
+    host.appendChild(overlay);
   }
+  const view = $("view-selected");
+  overlay.style.cssText = `position:absolute;left:${view.offsetLeft}px;top:${view.offsetTop}px;width:${view.clientWidth}px;height:${view.clientHeight}px;pointer-events:none;`;
+  if (overlay.width !== view.clientWidth || overlay.height !== view.clientHeight) {
+    overlay.width = Math.max(1, view.clientWidth);
+    overlay.height = Math.max(1, view.clientHeight);
+  }
+  host.style.position = "relative";
+  return overlay;
+}
+
+function paintLinkedPicture() {
+  const overlay = ensureLinkOverlay();
+  const ctx = overlay.getContext("2d");
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  if (!state.link.wave && !state.link.vector) return;
+  const plate = state.selectedPlate;
+  const hits = collectLinkedPixels(
+    plate,
+    gradedLut(),
+    sampleLut,
+    $("waveform"),
+    $("vectorscope"),
+    state.waveformMode,
+    state.link,
+  );
+  ctx.fillStyle = "rgba(255, 244, 230, 0.55)";
+  for (const hit of hits) {
+    ctx.fillRect(hit.x * overlay.width, hit.y * overlay.height, 2, 2);
+  }
+}
+
+function paintWaveformCaption() {
+  const caption = $("waveform-caption");
+  caption.dataset.scopeMode = state.waveformMode;
+  caption.textContent = waveformCaption(state.waveformMode);
 }
 
 function paintAll() {
@@ -342,6 +389,43 @@ function bind() {
     setLook("film");
     $("lut-name").textContent = "film · camera log to Rec.709";
   });
+  $("waveform-caption").addEventListener("click", () => {
+    state.waveformMode = nextWaveformMode(state.waveformMode);
+    paintWaveformCaption();
+    paintScopes();
+  });
+  const selectedView = $("view-selected");
+  selectedView.addEventListener("mousemove", (event) => {
+    const rect = selectedView.getBoundingClientRect();
+    const u = (event.clientX - rect.left) / rect.width;
+    const v = (event.clientY - rect.top) / rect.height;
+    state.link.picture = sampleGradedPixel(state.selectedPlate, gradedLut(), sampleLut, u, v);
+    state.link.wave = null;
+    state.link.vector = null;
+    paintScopes();
+  });
+  selectedView.addEventListener("mouseleave", () => {
+    state.link.picture = null;
+    paintScopes();
+  });
+  $("waveform").addEventListener("mousemove", (event) => {
+    state.link.wave = canvasPoint($("waveform"), event);
+    state.link.picture = null;
+    paintScopes();
+  });
+  $("waveform").addEventListener("mouseleave", () => {
+    state.link.wave = null;
+    paintScopes();
+  });
+  $("vectorscope").addEventListener("mousemove", (event) => {
+    state.link.vector = canvasPoint($("vectorscope"), event);
+    state.link.picture = null;
+    paintScopes();
+  });
+  $("vectorscope").addEventListener("mouseleave", () => {
+    state.link.vector = null;
+    paintScopes();
+  });
   window.addEventListener("keydown", (e) => {
     if (e.key === " ") { e.preventDefault(); go(); }
     if (e.key === "Enter") applyScene($("standby-select").value);
@@ -388,6 +472,7 @@ async function main() {
   state.selectedViewer = new LutViewer($("view-selected"));
   state.selectedPlate = makePlate(640, 360);
   applyScene("walk-in");
+  paintWaveformCaption();
 
   let lastScope = 0;
   const tick = (now) => {
