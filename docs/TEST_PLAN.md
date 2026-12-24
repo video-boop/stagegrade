@@ -24,6 +24,8 @@ pytest
 | `tests/test_engine.py` | Engine | Idle-slot-then-flip, rate limiting of fast knob moves, standby and go without an upload, fades hit the midpoint and land exactly, failed uploads are retried and do not disturb other cameras, thread safety |
 | `tests/test_osc.py` | OSC | Every address, nine kinds of bad message rejected with no side effects, real UDP loopback |
 | `tests/test_cli.py` | Command line | bake, check, render, probe, bench |
+| `tests/test_preview_assets.py` | Preview LUTs and Bethel stills | Headers, lattices, 16:9 JPEGs, grey stays neutral |
+| `tests/test_preview_scopes.py` | Preview waveform and vectorscope | Original canvas sizes, graded-LUT sampling, Rec.709 targets, 123° skin line |
 
 Rules for new code:
 
